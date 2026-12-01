@@ -85,6 +85,9 @@ main{padding-block:16px 60px}
 .btn.dng:hover{background:var(--danger-soft)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.sm{padding:5px 11px;font-size:12.5px}
+/* Solo lectura (01/12): se ocultan los botones que guardan. Lo que quede igual lo rechaza la planilla. */
+body.ro #edSave,body.ro #edAnular,body.ro #provNew,body.ro #sucAdd,body.ro #sucEdit,body.ro #repLast,body.ro #rtSug,body.ro [data-addflete],
+body.ro #lgSave,body.ro #lgZprop,body.ro #orgSave,body.ro #orgDef,body.ro #drop,body.ro [data-mv],body.ro [data-up],body.ro [data-dn],body.ro [data-pick],body.ro [data-opt],body.ro [data-replink]{display:none!important}
 .osum{display:flex;gap:8px;flex-wrap:wrap}
 .ocard{flex:1 1 170px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;display:flex;flex-direction:column;gap:2px;font-size:13px}
 .ocard>b{font-size:14.5px;color:var(--ok)}
@@ -487,7 +490,7 @@ body.mapfull{overflow:hidden}
     <div class="panel" style="margin-top:18px" id="usrPanel" hidden>
       <div class="ph"><h2>Usuarios</h2><span class="chip" id="usrCnt">0</span><span class="sp"></span><span class="note">Solo lo ven los administradores</span></div>
       <div class="pb note">Cada persona entra en <b>https://aviguri.github.io/pedidos/</b> con su <b>usuario y contraseña</b>; lo que hace queda con su nombre. Creá el usuario con una contraseña inicial y pasásela: después la puede cambiar desde <b>Cambiar contraseña</b>. Si se la olvida, poné una nueva acá (se cierran sus sesiones abiertas). <b>Desactivar</b> corta su acceso. Los cambios tardan hasta un minuto en aplicarse.</div>
-      <div class="pb clrow" style="padding-top:0"><input class="inp" id="usrNom" placeholder="Nombre (ej. Camila Pérez)" style="width:200px"><input class="inp" id="usrLog" placeholder="Usuario (ej. camila)" style="width:150px" autocapitalize="none" spellcheck="false"><input class="inp" id="usrPass" placeholder="Contraseña inicial" style="width:150px"><button class="btn sm" id="usrGen" type="button" title="Inventa una contraseña">Generar</button><select class="inp" id="usrRol" style="width:auto"><option value="usuario">Usuario</option><option value="admin">Administrador</option></select><button class="btn sm pri" id="usrAdd">Crear usuario</button><span class="note" id="usrOut"></span></div>
+      <div class="pb clrow" style="padding-top:0"><input class="inp" id="usrNom" placeholder="Nombre (ej. Camila Pérez)" style="width:200px"><input class="inp" id="usrLog" placeholder="Usuario (ej. camila)" style="width:150px" autocapitalize="none" spellcheck="false"><input class="inp" id="usrPass" placeholder="Contraseña inicial" style="width:150px"><button class="btn sm" id="usrGen" type="button" title="Inventa una contraseña">Generar</button><select class="inp" id="usrRol" style="width:auto"><option value="usuario">Usuario</option><option value="lectura">Solo lectura</option><option value="admin">Administrador</option></select><button class="btn sm pri" id="usrAdd">Crear usuario</button><span class="note" id="usrOut"></span></div>
       <div class="pb" id="usrAcceso" hidden style="padding-top:0"></div>
       <div class="tblwrap"><table id="usrTbl"></table></div>
     </div>
@@ -604,12 +607,16 @@ $("#passForm").addEventListener("submit",async e=>{e.preventDefault();const a=$(
 async function quienSoy(){
   const j=await call("ping");const u=j.usuario||{nombre:Con.yo,admin:true,maestra:true};
   S.admin=!!u.admin;S.maestra=!!u.maestra;S.ver=j.version||0;
+  // Solo lectura (01/12, Code.gs v13): ve todo; la página oculta lo que guarda y la planilla rechaza cualquier escritura.
+  S.lectura=!!u.lectura;S.canWrite=!S.lectura;document.body.classList.toggle("ro",S.lectura);
   if(!u.admin){Con.yo=u.nombre;lsSet("rt_con",Con)}
   S.uid=u.maestra?(Con.yo||null):(u.nombre||Con.yo||null);
   renderBanners();renderUsuarios();return j;
 }
+const RO_OK=new Set(["ping","sync","historial","recorrido","cambiarPass"]);   // las mismas que acepta la planilla (SOLO_LECTURA_OK)
 async function call(a,p){
   if(!Con.url||!Con.k)throw new Error("Falta conectar la planilla (botón Conexión)");
+  if(S.lectura&&!RO_OK.has(a)){const e=new Error("Tu usuario es de solo lectura: no puede guardar cambios.");e.codigo="lectura";throw e}
   let r;try{r=await fetch(Con.url,{method:"POST",body:JSON.stringify(Object.assign({k:Con.k,a,por:Con.yo},p||{}))})}
   catch(e){throw new Error("Sin conexión con la planilla. Revisá internet y probá de nuevo.")}
   if(!r.ok)throw new Error("La planilla respondió "+r.status);
@@ -1351,7 +1358,7 @@ async function renderUsuarios(recargar){
   $("#usrCnt").textContent=us.filter(u=>u.activo).length;
   $("#usrTbl").innerHTML=us.length?`<thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Último uso</th><th>Contraseña nueva</th><th></th></tr></thead><tbody>${us.map(u=>{const n=esc(u.nombre);
     return `<tr${u.activo?"":' style="opacity:.55"'}><td><b>${n}</b><div class="note">desde ${esc(dShort(u.alta))}</div></td><td><code>${esc(u.usuario||"—")}</code>${u.tienePass?"":' <span class="chip st warn">sin contraseña</span>'}</td>
-      <td>${u.rol==="admin"?'<span class="chip acc">Administrador</span>':"Usuario"}</td>
+      <td><select class="inp" data-urol="${n}" style="width:auto;padding:3px 6px;font-size:12.5px" title="Usuario: carga y edita · Solo lectura: ve todo, no guarda nada · Administrador: además maneja usuarios">${[["usuario","Usuario"],["lectura","Solo lectura"],["admin","Administrador"]].map(([v,l])=>`<option value="${v}"${(u.rol||"usuario")===v?" selected":""}>${l}</option>`).join("")}</select></td>
       <td>${u.activo?'<span class="chip st ok">Activo</span>':'<span class="chip st dng">Desactivado</span>'}</td><td class="note">${u.ultimoUso?esc(hhmm(Date.parse(u.ultimoUso))):"—"}</td>
       <td><div class="clrow" style="flex-wrap:nowrap"><input class="inp" data-upass="${n}" placeholder="nueva" style="width:110px"><button class="btn sm" data-ugen="${n}" title="Inventa una">Generar</button><button class="btn sm pri" data-uset="${n}">Guardar</button></div></td>
       <td><div class="clrow" style="flex-wrap:nowrap">${u.activo&&u.usuario?`<button class="btn sm" data-ucopy="${n}" title="Copia el link y el usuario (la contraseña no se guarda)">Copiar acceso</button>`:""}<button class="btn sm${u.activo?" dng":""}" data-uact="${n}">${u.activo?"Desactivar":"Activar"}</button></div></td></tr>`}).join("")}</tbody>`
@@ -1364,8 +1371,14 @@ $("#usrGen").addEventListener("click",()=>{$("#usrPass").value=genPass()});
 $("#usrAdd").addEventListener("click",async()=>{const nombre=$("#usrNom").value.trim(),usuario=$("#usrLog").value.trim(),pass=$("#usrPass").value;
   if(!nombre||!usuario||!pass){toast("Completá nombre, usuario y contraseña");return}if(pass.length<6){toast("La contraseña tiene que tener al menos 6 caracteres");return}
   if((S.users||[]).some(u=>u.nombre.toLowerCase()===nombre.toLowerCase())){toast("Ya existe un usuario con ese nombre");return}
+  if($("#usrRol").value==="lectura"&&S.ver&&S.ver<13){toast("Para usuarios de solo lectura hay que actualizar Code.gs a la versión 13");return}
   const u=await guardarUsr({nombre,usuario,pass,rol:$("#usrRol").value});
   if(u){["#usrNom","#usrLog","#usrPass"].forEach(s=>$(s).value="");delete $("#usrLog").dataset.tocado;toast("Usuario creado");mostrarAcceso(u,pass)}});
+// Cambio de rol de un usuario existente (01/12). Guardar cierra sus sesiones solo si cambia la contraseña; el rol vale en menos de un minuto.
+$("#usrTbl").addEventListener("change",async e=>{const s=e.target.closest("[data-urol]");if(!s)return;const n=s.dataset.urol,u=(S.users||[]).find(x=>x.nombre===n);
+  if(s.value==="lectura"&&S.ver&&S.ver<13){toast("Para usuarios de solo lectura hay que actualizar Code.gs a la versión 13");s.value=u?u.rol||"usuario":"usuario";return}
+  if(u&&u.nombre===S.uid&&u.rol==="admin"&&s.value!=="admin"){toast("No podés sacarte el rol de administrador a vos mismo");s.value="admin";return}
+  await guardarUsr({nombre:n,rol:s.value},`${n}: ${s.options[s.selectedIndex].text}`)});
 $("#usrTbl").addEventListener("click",e=>{const g=a=>e.target.closest(`[${a}]`);const find=n=>(S.users||[]).find(u=>u.nombre===n);let b;
   const inp=n=>document.querySelector(`[data-upass="${CSS.escape(n)}"]`);
   if((b=g("data-ugen"))){inp(b.dataset.ugen).value=genPass();return}
@@ -2030,6 +2043,7 @@ const rutaCopy=()=>S.ruta?JSON.parse(JSON.stringify({asig:S.ruta.asig||{},orden:
 async function saveRuta(r){
   const doc={asig:r.asig||{},orden:r.orden||{},real:r.real||(S.ruta&&S.ruta.real)||{},fletes:r.fletes||fletes(),fuera:r.fuera||(S.ruta&&S.ruta.fuera)||[],sel:S.rutaSel||null,actualizado:Date.now(),por:S.uid||""};S.ruta=doc;renderRuteo(true);
   if(!S.db)return;
+  if(S.lectura){toast("Usuario de solo lectura: los cambios de ruta no se guardan");renderRuteo(true);return}
   // Control de cambios cruzados (revisión 18/11): se manda la versión de la planilla sobre la que se trabajó (S.rutaVer); si otra persona
   // la cambió, se trae la suya. Los guardados van en fila para que dos cambios rápidos propios no choquen entre sí.
   const f=S.fecha;S.lastWrite=Date.now();
@@ -2105,7 +2119,7 @@ async function pdfCarga(trs,nombre){
   try{await loadPdfLibs()}catch(e){toast(e.message);return}
   // QR (17/11): cada camión lleva el QR de su link de reparto; si todavía no tiene link, se crea (el mismo de "📱 Link para el chofer").
   const qrOk=typeof window.qrcode==="function"&&S.db&&!(S.ver&&S.ver<8);let sinLink=0;
-  if(qrOk)for(const tr of trs){if(!repDe(tr.t.id)){toast(`Creando el link de ${tr.t.nombre}…`);if(!await guardarReparto(tr,false,true))sinLink++}}
+  if(qrOk&&!S.lectura)for(const tr of trs){if(!repDe(tr.t.id)){toast(`Creando el link de ${tr.t.nombre}…`);if(!await guardarReparto(tr,false,true))sinLink++}}
   const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:"mm",format:"a4"});const W=doc.internal.pageSize.getWidth();
   const verde=[2,105,55],gris=[90,90,90];const fmt1=v=>nf1.format(v),fmt0=v=>nf0.format(v);
   trs.forEach((tr,ti)=>{
@@ -2384,7 +2398,7 @@ async function guardarReparto(tr,renovar,silencioso){
 }
 // Si cambian las paradas o los pedidos de un camión que ya tiene link, se vuelve a subir su hoja de ruta (de a uno, sin apuro).
 let repSubiendo=false;
-function repActualizar(){if(repSubiendo||!S.db||armando||(S.ver&&S.ver<8)||!(S.repartos||[]).length)return;
+function repActualizar(){if(repSubiendo||!S.db||S.lectura||armando||(S.ver&&S.ver<8)||!(S.repartos||[]).length)return;
   const m=rutaModel(true);   // sin la selección del Ruteo: si no, la hoja del chofer perdía las paradas que no estaban seleccionadas
   const tr=m.trucks.find(x=>{const r=repDe(x.t.id);return r&&r.hash!==repartoDatos(x).hash});if(!tr)return;
   repSubiendo=true;setTimeout(async()=>{try{await guardarReparto(tr,false,true)}finally{repSubiendo=false}},2500)}
@@ -2518,6 +2532,7 @@ function renderBanners(){
   const b=[];
   if(!S.db)b.push(`<div class="banner warn">Falta conectar la planilla: abrí tu <b>link personal</b> (te lo pasa el administrador) o tocá <b>Conexión</b> y pegá el link y la clave.</div>`);
   else if(!S.uid&&S.admin)b.push(`<div class="banner warn">Poné tu nombre en <b>Conexión</b> para que quede registrado quién toma cada pedido.</div>`);
+  if(S.db&&S.lectura)b.push(`<div class="banner">Usuario de <b>solo lectura</b>: podés ver pedidos, clientes, ruteo y consolidado, y descargar Excel y PDF, pero no guardar cambios.</div>`);
   $("#banners").innerHTML=b.join("");
   $("#yoTxt").textContent=S.uid?"· "+S.uid:"";
   $("#conInfo").textContent=S.db?"Conectada"+(S.uid?" · "+S.uid:"")+(S.admin?" · administrador":""):"Sin configurar";
