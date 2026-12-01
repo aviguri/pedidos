@@ -40,7 +40,7 @@ th{font-weight:800}
 </style>
 </head>
 <body>
-<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 20/11/2026</p></div></header>
+<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 30/11/2026</p></div></header>
 <div class="wrap">
 <nav>
   <b>Contenido</b>
@@ -90,6 +90,7 @@ th{font-weight:800}
   <li><b>Observaciones:</b> quedan resaltadas en amarillo en la lista, la hoja de ruta y el PDF.</li>
   <li><b>Estado:</b> Pendiente o Confirmado.</li>
   <li><b>Sin precio:</b> para clientes o sucursales cuyo precio se maneja por otro lado. El chofer no ve los precios de ese pedido: en el PDF de carga, el link del reparto y la hoja de ruta copiada aparecen solo las cantidades, y el total del camión no lo suma. Internamente el pedido guarda sus precios igual (lista, consolidado, Excel). El tilde se recuerda: el próximo pedido de ese cliente o sucursal ya viene tildado. En la lista del día se ve el chip <b>Sin precio</b>.</li>
+  <li><b>Sale de:</b> desde dónde sale la mercadería de ese pedido (Escobar, Hurlingham o COTO). Normalmente queda en <b>Automático</b>, que muestra lo que se calculó y por qué (camión asignado, por grupo o por responsable). Elegí uno a mano solo para las excepciones.</li>
 </ul>
 <h3>Botones del pedido</h3>
 <table>
@@ -156,8 +157,10 @@ th{font-weight:800}
 <h2>5. Consolidado</h2>
 <ul>
   <li>Totales por producto del día, en cantidad, CAJ y pallets.</li>
-  <li>Matriz de clientes × productos.</li>
-  <li><b>Excel del día</b> (hojas Pedidos y Matriz) y <b>Copiar resumen WhatsApp</b> con todos los pedidos del día.</li>
+  <li><b>Por origen:</b> arriba, una tarjeta por lugar de salida (Escobar, Hurlingham, COTO) con pedidos, CAJ, kg y pallets, y en la tabla una columna por origen con la cantidad de cada producto. Sirve para saber cuánto stock hay que contemplar en cada lugar. Arrecifes sale de Escobar.</li>
+  <li>De dónde sale cada pedido se decide así: 1) lo elegido en el pedido (<b>Sale de</b>); 2) el depósito del camión que lo lleva en la ruta del día; 3) las reglas por <b>Grupo</b> y después por <b>Responsable</b> del cliente (Datos › Origen de la mercadería). Si no entra en ninguna, aparece en amarillo como <b>Sin definir</b>, con los nombres para corregirlos.</li>
+  <li>Matriz de clientes × productos, con la columna <b>Sale de</b>.</li>
+  <li><b>Excel del día</b> (hojas Pedidos, Por origen y Matriz) y <b>Copiar resumen WhatsApp</b> con todos los pedidos del día. <b>Copiar tabla</b> copia productos × origen.</li>
 </ul>
 <div class="tip"><b>CAJ</b> es la unidad común (cajas y cajones). El trozado se vende en kg y se pasa a CAJ con su peso por caja. Los pallets solo aparecen en el consolidado, los resúmenes y el Excel.</div>
 </section>
@@ -308,6 +311,8 @@ th{font-weight:800}
 <h3>Productos</h3>
 <p>Catálogo editable: código corto, ID de artículo, nombre, tipo, unidad (CAJ o kg), peso por caja, paso del +/−, precio de lista, activo y "siempre visible". También los CAJ por pallet.</p>
 <div class="tip"><b>Peso por caja:</b> pollo entero, caja o cajón 20 kg; rebozados y elaborados 5 kg; el trozado va por sus kg.</div>
+<h3>Origen de la mercadería</h3>
+<p>Dos tablas, una con los <b>Grupos</b> y otra con los <b>Responsables</b> de los clientes (con cuántos clientes tiene cada uno), y para cada uno de dónde sale: Escobar, Hurlingham, COTO o "—" (sin regla). Primero se mira el grupo y, si no tiene regla, el responsable. Se cambian y se toca <b>Guardar</b>; <b>Volver a las iniciales</b> carga las reglas de partida (grupos Eviscerados Escobar/Arrecifes y Depo Escobar/Arrecifes → Escobar; Hurlingham → Hurlingham; Oficina Leloir y Oficina Giles → COTO).</p>
 <h3>Clientes provisorios y sucursales</h3>
 <p>Listas para revisar y vincular los provisorios, y ver todas las sucursales cargadas.</p>
 <h3>Usuarios (solo administradores)</h3>
@@ -323,7 +328,7 @@ th{font-weight:800}
 <h2>10. Administración</h2>
 <ul>
   <li><b>Dónde están los datos:</b> en una planilla de Google privada. La página se conecta con un puente de Apps Script (<code>Code.gs</code>).</li>
-  <li><b>Actualizar Code.gs:</b> en la planilla, Extensiones › Apps Script, reemplazar todo el contenido, guardar y hacer <b>Implementar › Administrar implementaciones › lápiz › Nueva versión › Implementar</b>. La dirección no cambia. Versión actual: <b>11</b> (la 8 agregó los links para el chofer y la hoja <code>Repartos</code>; la 9, el aviso de cambios cruzados en rutas y pedidos y lecturas más rápidas; la 10, el horario de recepción de las sucursales, columna <code>ventana</code> de la hoja Sucursales; la 11, el tilde Sin precio, columna <code>sinPrecio</code> de la hoja Pedidos).</li>
+  <li><b>Actualizar Code.gs:</b> en la planilla, Extensiones › Apps Script, reemplazar todo el contenido, guardar y hacer <b>Implementar › Administrar implementaciones › lápiz › Nueva versión › Implementar</b>. La dirección no cambia. Versión actual: <b>12</b> (la 8 agregó los links para el chofer y la hoja <code>Repartos</code>; la 9, el aviso de cambios cruzados en rutas y pedidos y lecturas más rápidas; la 10, el horario de recepción de las sucursales, columna <code>ventana</code> de la hoja Sucursales; la 11, el tilde Sin precio, columna <code>sinPrecio</code> de la hoja Pedidos; la 12, el origen elegido a mano, columna <code>origen</code> de la hoja Pedidos).</li>
   <li><b>Pruebas automáticas:</b> antes de cada publicación se corre un conjunto de pruebas que usa datos inventados y no toca la planilla.</li>
   <li><b>Conexión:</b> solo la ven los administradores. Desde la pantalla de ingreso, "Acceso técnico (administrador)" permite entrar con la clave maestra en caso de emergencia.</li>
   <li><b>Renovar la clave maestra:</b> en Apps Script, elegir la función <code>renovarClave</code> arriba y tocar <b>Ejecutar</b>. La clave nueva aparece en el <b>Registro de ejecución</b>; la anterior deja de andar en el acto. No hace falta nueva implementación y no afecta a los usuarios con contraseña ni a los links del chofer. Guardarla en un lugar seguro y no compartirla por chat ni WhatsApp.</li>
@@ -352,6 +357,7 @@ th{font-weight:800}
 <section id="cambios">
 <h2>12. Historial de cambios</h2>
 <ul class="cambios">
+  <li><span class="fecha">30/11/2026</span> · Consolidado <b>por origen</b> (Escobar, Hurlingham, COTO): tarjetas, columnas por producto, hoja "Por origen" en el Excel. Selector <b>Sale de</b> en el pedido y reglas por Grupo y Responsable en Datos. Elegir el origen a mano requiere Code.gs versión 12; el automático funciona igual.</li>
   <li><span class="fecha">20/11/2026</span> · Tilde <b>Sin precio</b> en el pedido: el chofer no ve los precios de ese cliente o sucursal. Requiere Code.gs versión 11.</li>
   <li><span class="fecha">20/11/2026</span> · PDF de carga: nombre y código del cliente en negrita y observaciones resaltadas en amarillo.</li>
   <li><span class="fecha">19/11/2026</span> · Botón de WhatsApp en la lista de Clientes para escribirle al cliente directamente.</li>

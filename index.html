@@ -85,6 +85,13 @@ main{padding-block:16px 60px}
 .btn.dng:hover{background:var(--danger-soft)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.sm{padding:5px 11px;font-size:12.5px}
+.osum{display:flex;gap:8px;flex-wrap:wrap}
+.ocard{flex:1 1 170px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.ocard>b{font-size:14.5px;color:var(--ok)}
+.org2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:800px){.org2{grid-template-columns:1fr}}
+.org2 select{padding:3px 6px;font-size:12.5px}
+.ocard.warn{border-color:var(--amarillo);background:var(--warn-soft)}
+td.warn{color:var(--warn);font-weight:700}
 .btn.wa{background:#25D366;border-color:#25D366;color:#fff;padding:4px 8px;vertical-align:middle;text-decoration:none;display:inline-flex;align-items:center}
 .btn.wa:hover{background:#1ebe5a;border-color:#1ebe5a}
 /* buscador de clientes */
@@ -426,14 +433,15 @@ body.mapfull{overflow:hidden}
 
   <section id="v-consolidado" hidden>
     <div class="cards">
-      <div class="panel">
+      <div class="panel" style="grid-column:1/-1">
         <div class="ph"><h2>Totales por producto</h2><span class="sp"></span><button class="btn sm" id="copyProd">Copiar tabla</button></div>
+        <div class="pb" id="origSum"></div>
         <div class="tblwrap"><table id="byProd"></table></div>
       </div>
       <div class="panel">
         <div class="ph"><h2>Exportar el día</h2></div>
         <div class="pb" style="display:flex;flex-direction:column;gap:10px">
-          <p class="muted" style="margin:0">El Excel trae dos hojas: <b>Pedidos</b> (una fila por cliente y producto, lista para filtrar o tablas dinámicas) y <b>Matriz</b> (clientes × productos, como la hoja TOTAL).</p>
+          <p class="muted" style="margin:0">El Excel trae tres hojas: <b>Pedidos</b> (una fila por cliente y producto, con de dónde sale, lista para filtrar o tablas dinámicas), <b>Por origen</b> (productos × Escobar / Hurlingham / COTO) y <b>Matriz</b> (clientes × productos, como la hoja TOTAL).</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn pri" id="xlsxBtn">Descargar Excel</button>
             <button class="btn" id="copyMx">Copiar matriz</button>
@@ -482,6 +490,11 @@ body.mapfull{overflow:hidden}
       <div class="pb clrow" style="padding-top:0"><input class="inp" id="usrNom" placeholder="Nombre (ej. Camila Pérez)" style="width:200px"><input class="inp" id="usrLog" placeholder="Usuario (ej. camila)" style="width:150px" autocapitalize="none" spellcheck="false"><input class="inp" id="usrPass" placeholder="Contraseña inicial" style="width:150px"><button class="btn sm" id="usrGen" type="button" title="Inventa una contraseña">Generar</button><select class="inp" id="usrRol" style="width:auto"><option value="usuario">Usuario</option><option value="admin">Administrador</option></select><button class="btn sm pri" id="usrAdd">Crear usuario</button><span class="note" id="usrOut"></span></div>
       <div class="pb" id="usrAcceso" hidden style="padding-top:0"></div>
       <div class="tblwrap"><table id="usrTbl"></table></div>
+    </div>
+    <div class="panel" style="margin-top:18px">
+      <div class="ph"><h2>Origen de la mercadería</h2><span class="sp"></span><button class="btn sm" id="orgDef" type="button">Volver a las iniciales</button><button class="btn sm pri" id="orgSave" type="button">Guardar</button></div>
+      <div class="pb note">De dónde sale cada pedido en el Consolidado. Primero manda lo elegido en el pedido (<b>Sale de</b>), después el camión que lo lleva en la ruta del día y después estas reglas: primero el <b>Grupo</b> del cliente y, si no tiene regla, su <b>Responsable</b>. Lo que no entra en ninguna queda "Sin definir".</div>
+      <div class="pb org2" style="padding-top:0"><div class="tblwrap" style="max-height:360px"><table id="orgGrp"></table></div><div class="tblwrap" style="max-height:360px"><table id="orgResp"></table></div></div>
     </div>
     <div class="panel" style="margin-top:18px">
       <div class="ph"><h2>Ventanas horarias a corregir</h2><span class="chip" id="ventCnt">0</span><span class="sp"></span><button class="btn sm" id="ventCopy">Copiar lista</button></div>
@@ -685,6 +698,35 @@ async function saveSucursal(){
   catch(e){toast("No se pudo guardar la sucursal: "+e.message)}
 }
 const validOrders=()=>liveOrders().filter(o=>!o.anulado&&orderStats(o).lines.length);
+/* Origen de la mercadería (30/11): de dónde sale cada pedido entero, para ver el stock que hay que contemplar en cada lugar.
+   Orígenes: los depósitos de Logística + COTO (interior). Se decide en este orden:
+   1) elegido a mano en el pedido (o.origen); 2) el depósito del camión que lo lleva en la ruta del día;
+   3) reglas por Grupo y después por Responsable del cliente (log.origenes, se editan en Datos); 4) "Sin definir". */
+const ORIG_COTO={id:"coto",nombre:"COTO"};
+const origenes=()=>[...((S.log&&S.log.depositos)||[]).map(d=>({id:d.id,nombre:d.nombre})),ORIG_COTO];
+const origNom=id=>{const o=origenes().find(x=>x.id===id);return o?o.nombre:"Sin definir"};
+const normReg=s=>String(s||"").trim().toUpperCase();
+// Reglas iniciales (decididas con Gere el 30/11: Arrecifes sale de Escobar; el interior sale por COTO). Se usan hasta que se guarden otras.
+function origReglasDef(){const deps=(S.log&&S.log.depositos)||[];const dep=t=>{const d=deps.find(x=>normReg(x.nombre).includes(t));return d?d.id:""};
+  const E=dep("ESCOBAR"),H=dep("HURLINGHAM"),r={grupo:{},resp:{}};
+  if(E)["EVISCERADOS ESCOBAR","EVISCERADOS ARRECIFES","ELABORADOS ESCOBAR","INCOBRABLES ESCOBAR"].forEach(g=>r.grupo[g]=E);
+  if(H)r.grupo["EVISCERADOS HURLINGHAM"]=H;
+  if(E)["DEPO ESCOBAR","DEPO ARRECIFES"].forEach(x=>r.resp[x]=E);
+  if(H)r.resp["DEPO HURLINGHAM"]=H;
+  ["OFICINA LELOIR","OFICINA GILES"].forEach(x=>r.resp[x]="coto");
+  return r}
+const origReglas=()=>(S.log&&S.log.origenes)||origReglasDef();
+const ORIG_POR={elegido:"elegido en el pedido",ruteo:"camión asignado",grupo:"por grupo",resp:"por responsable"};
+// Origen automático (sin mirar lo elegido a mano): ruta del día y después reglas del cliente.
+function origenAuto(o,lugar){
+  const tid=S.ruta&&S.ruta.asig&&S.ruta.asig[lugar];
+  if(tid&&tid!=="none"){const t=camionesTodos().find(x=>x.id===tid);if(t)return {id:t.dep.id,por:"ruteo"}}
+  const cc=S.cliById.get(String(o.cli));const R=origReglas(),ok=id=>id&&origenes().some(x=>x.id===id);
+  if(cc){const g=R.grupo[normReg(cc.grupo)];if(ok(g))return {id:g,por:"grupo"};const r=R.resp[normReg(cc.resp)];if(ok(r))return {id:r,por:"resp"}}
+  return {id:"",por:""}}
+function origenDe(o){const lugar=o.k?o.k.slice(1):lugarId(o.cli,o.suc);
+  if(o.origen&&origenes().some(x=>x.id===o.origen))return {id:o.origen,por:"elegido"};
+  return origenAuto(o,lugar)}
 
 /* ---------- KPIs ---------- */
 function renderKpis(){
@@ -770,7 +812,7 @@ function openEditor(c,noFocus,n){
   if(ex&&ex.items)for(const k in ex.items)if(!items[k])items[k]={...ex.items[k]};
   // Sin precio (20/11): el del pedido; si es nuevo, el del último pedido de ese lugar (se recuerda solo).
   const hp=S.hist[lg.id];const sinPrecio=ex?!!ex.sinPrecio:!!(hp&&hp.o&&hp.o.sinPrecio);
-  S.ed={cli:c,lg,key,exists:!!(ex&&!ex.anulado&&orderStats(ex).lines.length),wasAnul:!!(ex&&ex.anulado),items,obs:ex?ex.obs||"":"",estado:ex?ex.estado||"pendiente":"pendiente",sinPrecio,dirty:false,base:ex||null,remoteChanged:false,extra:new Set(),all:false};
+  S.ed={cli:c,lg,key,exists:!!(ex&&!ex.anulado&&orderStats(ex).lines.length),wasAnul:!!(ex&&ex.anulado),items,obs:ex?ex.obs||"":"",estado:ex?ex.estado||"pendiente":"pendiente",sinPrecio,origen:ex?ex.origen||"":"",dirty:false,base:ex||null,remoteChanged:false,extra:new Set(),all:false};
   renderEditor();
   if(!noFocus){const first=document.querySelector("#edBody .qty input");first&&first.focus();first&&first.select()}
   renderList();
@@ -829,7 +871,9 @@ function renderEditor(){
     <div class="note" style="margin-top:6px">Se muestran los productos fijos, los que el cliente ya compró y los que tienen cantidad.</div>
     <div class="row2"><div><div class="lbl" style="margin-bottom:4px">Observaciones</div><textarea id="edObs" rows="2" placeholder="Horario, forma de pago, faltantes…">${esc(ed.obs)}</textarea></div>
     <div><div class="lbl" style="margin-bottom:4px">Estado</div><select id="edEst" class="inp"><option value="pendiente">Pendiente</option><option value="confirmado">Confirmado</option></select>
-      <label style="margin-top:10px;display:flex;align-items:center;gap:7px;white-space:nowrap;font-weight:700;cursor:pointer" title="El chofer no ve los precios de este pedido (PDF de carga, link del reparto y hoja de ruta). Internamente los precios se guardan igual."><input type="checkbox" id="edSP"${ed.sinPrecio?" checked":""}> Sin precio</label></div></div>`;
+      <label style="margin-top:10px;display:flex;align-items:center;gap:7px;white-space:nowrap;font-weight:700;cursor:pointer" title="El chofer no ve los precios de este pedido (PDF de carga, link del reparto y hoja de ruta). Internamente los precios se guardan igual."><input type="checkbox" id="edSP"${ed.sinPrecio?" checked":""}> Sin precio</label>
+      <div class="lbl" style="margin:10px 0 4px">Sale de</div><select id="edOrig" class="inp" title="Lugar desde donde sale la mercadería de este pedido (Consolidado por origen)">${(()=>{const a=origenAuto({cli:c.id},lg.id);
+        return `<option value="">Automático · ${esc(a.id?origNom(a.id)+" ("+ORIG_POR[a.por]+")":"sin definir")}</option>`+origenes().map(x=>`<option value="${esc(x.id)}"${ed.origen===x.id?" selected":""}>${esc(x.nombre)}</option>`).join("")})()}</select></div></div>`;
   $("#edEst").value=ed.estado;
   $("#edAnular").hidden=!ed.exists;
   renderHist();
@@ -860,6 +904,7 @@ $("#edBody").addEventListener("input",e=>{
 $("#edBody").addEventListener("change",e=>{
   if(e.target.id==="edEst"){S.ed.estado=e.target.value;S.ed.dirty=true}
   if(e.target.id==="edSP"){S.ed.sinPrecio=e.target.checked;S.ed.dirty=true}
+  if(e.target.id==="edOrig"){S.ed.origen=e.target.value;S.ed.dirty=true}
   const t=e.target;if(t.id&&t.id.startsWith("pr_")){const v=S.ed.items[t.closest(".prow").dataset.p].pr;t.value=v?nf0.format(v):""}
   if(t.id&&t.id.startsWith("q_")){const v=S.ed.items[t.closest(".prow").dataset.p].q;t.value=v?nf1.format(v):""}
 });
@@ -934,6 +979,7 @@ function diffOrder(b,o){
   if(b&&(b.obs||"")!==(o.obs||""))out.push("observación");
   if(b&&(b.estado||"pendiente")!==(o.estado||"pendiente"))out.push("estado: "+(o.estado||"pendiente"));
   if(b&&!!b.sinPrecio!==!!o.sinPrecio)out.push(o.sinPrecio?"sin precio":"con precio");
+  if(b&&(b.origen||"")!==(o.origen||""))out.push("sale de: "+(o.origen?origNom(o.origen):"automático"));
   return out.join(" · ");
 }
 function addLog(b,entry){const log=((b&&b.log)||[]).slice(-29);log.push(entry);return log}
@@ -943,9 +989,10 @@ async function saveOrder(){
   const s=edTotals();
   if(!s.lines.length){toast("Cargá al menos un producto con cantidad");return}
   if(ed.sinPrecio&&S.ver&&S.ver<11){toast("Para guardar \"Sin precio\" hay que actualizar Code.gs a la versión 11");return}
+  if(ed.origen&&S.ver&&S.ver<12){toast("Para elegir a mano de dónde sale un pedido hay que actualizar Code.gs a la versión 12 (el automático funciona igual)");return}
   const items={};for(const k in ed.items){const it=ed.items[k];if(it.q>0||(ed.base&&ed.base.items&&ed.base.items[k]))items[k]={q:it.q||0,pr:it.pr||0}}
   const b=ed.base||{};
-  const o={cli:ed.cli.id,nom:ed.cli.nom,suc:ed.lg.n,sucNom:ed.lg.sucNom,dir:ed.lg.dir||"",ciu:ed.lg.ciu||"",items,obs:(ed.obs||"").trim(),estado:ed.estado||"pendiente",sinPrecio:!!ed.sinPrecio,anulado:false,
+  const o={cli:ed.cli.id,nom:ed.cli.nom,suc:ed.lg.n,sucNom:ed.lg.sucNom,dir:ed.lg.dir||"",ciu:ed.lg.ciu||"",items,obs:(ed.obs||"").trim(),estado:ed.estado||"pendiente",sinPrecio:!!ed.sinPrecio,origen:ed.origen||"",anulado:false,
     por:(b.por&&!b.anulado)?b.por:(S.uid||null),creado:(b.creado&&!b.anulado)?b.creado:Date.now(),editPor:S.uid||null,editado:Date.now()};
   const nuevo=!b.cli||b.anulado||!orderStats(b).lines.length;
   const det=nuevo?orderStats(o).lines.map(l=>`${CO(l.p)} ${nf1.format(l.q)}${l.p.unidad==="kg"?" kg":""}`).join(" · "):diffOrder(b,o);
@@ -1180,38 +1227,75 @@ function prodTotals(os){
   for(const o of os||validOrders()){const s=orderStats(o);for(const l of s.lines){const t=m.get(l.p.id)||{p:l.p,q:0,c:0,imp:0,n:0};t.q+=l.q;t.c+=cajasEq(l.p,l.q);t.imp+=l.q*l.pr;t.n++;m.set(l.p.id,t)}}
   return [...m.values()].sort((a,b)=>(a.p.orden||0)-(b.p.orden||0));
 }
+// Pedidos del día agrupados por origen (30/11). Devuelve solo los orígenes con pedidos; "" = Sin definir.
+function origGrupos(os){const m=new Map();
+  for(const o of os||validOrders()){const r=origenDe(o);const x=m.get(r.id)||{id:r.id,nom:origNom(r.id),os:[],caj:0,kg:0,pal:0,imp:0,q:new Map()};
+    const s=orderStats(o);x.os.push(o);x.caj+=s.cajas;x.kg+=orderKg(o);x.pal+=s.pallets;x.imp+=s.imp;for(const l of s.lines)x.q.set(l.p.id,(x.q.get(l.p.id)||0)+l.q);m.set(r.id,x)}
+  const orden=[...origenes().map(o=>o.id),""];return [...m.values()].sort((a,b)=>orden.indexOf(a.id)-orden.indexOf(b.id))}
 function renderConsol(){
-  const tot=prodTotals();let C=0,I=0;
-  $("#byProd").innerHTML=tot.length?`<thead><tr><th>Producto</th><th class="n">Clientes</th><th class="n">Cantidad</th><th class="n">CAJ</th><th class="n">Importe</th><th class="n">$ prom.</th></tr></thead><tbody>${tot.map(t=>{C+=t.c;I+=t.imp;return `<tr><td><b>${esc(CO(t.p))}</b> <span class="note">${esc(t.p.nombre)} · ID ${esc(PA(t.p))}</span></td><td class="n">${t.n}</td><td class="n">${esc(nf1.format(t.q))} ${t.p.unidad==="kg"?"kg":"CAJ"}</td><td class="n">${esc(nf1.format(t.c))}</td><td class="n">${esc(money(t.imp))}</td><td class="n">${esc(money(t.q?t.imp/t.q:0))}</td></tr>`}).join("")}</tbody><tfoot><tr><td>Total</td><td></td><td></td><td class="n">${esc(nf1.format(C))}</td><td class="n">${esc(money(I))}</td><td></td></tr></tfoot>`
+  const tot=prodTotals();let C=0,I=0;const G=origGrupos();
+  // Resumen por origen: cuánto sale de cada lugar (para contemplar el stock).
+  const sin=G.find(g=>!g.id);
+  $("#origSum").innerHTML=G.length?`<div class="osum">${G.map(g=>`<div class="ocard${g.id?"":" warn"}"><b>${esc(g.nom)}</b><span>${g.os.length} pedido${g.os.length===1?"":"s"} · <b>${esc(nf1.format(g.caj))}</b> CAJ · ${esc(nf0.format(g.kg))} kg · ${g.pal} pal.</span></div>`).join("")}</div>
+    ${sin?`<div class="note" style="margin-top:6px">Sin definir: ${sin.os.slice(0,12).map(o=>esc(nomL(o))).join(" · ")}${sin.os.length>12?` y ${sin.os.length-12} más`:""}. Elegí <b>Sale de</b> en el pedido o agregá una regla en Datos › Origen de la mercadería.</div>`:""}`:"";
+  const oc=G.map(g=>`<th class="n" title="Sale de ${esc(g.nom)}">${esc(g.nom)}</th>`).join("");
+  $("#byProd").innerHTML=tot.length?`<thead><tr><th>Producto</th><th class="n">Clientes</th>${G.length>1?oc:""}<th class="n">Cantidad</th><th class="n">CAJ</th><th class="n">Importe</th><th class="n">$ prom.</th></tr></thead><tbody>${tot.map(t=>{C+=t.c;I+=t.imp;const u=t.p.unidad==="kg"?" kg":"";return `<tr><td><b>${esc(CO(t.p))}</b> <span class="note">${esc(t.p.nombre)} · ID ${esc(PA(t.p))}</span></td><td class="n">${t.n}</td>${G.length>1?G.map(g=>{const q=g.q.get(t.p.id)||0;return `<td class="n${q?"":" z"}">${q?esc(nf1.format(q))+u:"·"}</td>`}).join(""):""}<td class="n">${esc(nf1.format(t.q))} ${t.p.unidad==="kg"?"kg":"CAJ"}</td><td class="n">${esc(nf1.format(t.c))}</td><td class="n">${esc(money(t.imp))}</td><td class="n">${esc(money(t.q?t.imp/t.q:0))}</td></tr>`}).join("")}</tbody><tfoot><tr><td>Total</td><td></td>${G.length>1?G.map(g=>`<td class="n">${esc(nf1.format(g.caj))} CAJ</td>`).join(""):""}<td></td><td class="n">${esc(nf1.format(C))}</td><td class="n">${esc(money(I))}</td><td></td></tr></tfoot>`
     :`<tbody><tr><td><div class="empty"><b>Sin pedidos todavía</b>Cuando se carguen pedidos para esta fecha, acá se suman por producto.</div></td></tr></tbody>`;
   const ps=tot.map(t=>t.p);const os=validOrders().sort((a,b)=>nomL(a).localeCompare(nomL(b)));
   if(!os.length){$("#matrix").innerHTML="";return}
-  $("#matrix").innerHTML=`<thead><tr><th>Cliente</th><th>Ciudad</th>${ps.map(p=>`<th class="pc" title="${esc(p.nombre)} · ID ${esc(PA(p))}">${esc(CO(p))}${p.unidad==="kg"?" kg":""}</th>`).join("")}<th class="pc">CAJ</th><th class="pc">Pal.</th></tr></thead><tbody>${os.map(o=>{const s=orderStats(o);return `<tr><td>${esc(nomL(o))}</td><td class="note">${esc(o.ciu||"")}</td>${ps.map(p=>{const it=o.items[p.id];const q=it&&it.q>0?it.q:0;return `<td class="n${q?"":" z"}">${q?esc(nf1.format(q)):"·"}</td>`}).join("")}<td class="n"><b>${esc(nf1.format(s.cajas))}</b></td><td class="n">${s.pallets}</td></tr>`}).join("")}</tbody>
-   <tfoot><tr><td>Total</td><td></td>${tot.map(t=>`<td class="n">${esc(nf1.format(t.q))}</td>`).join("")}<td class="n">${esc(nf1.format(tot.reduce((a,t)=>a+t.c,0)))}</td><td class="n">${os.reduce((a,o)=>a+orderStats(o).pallets,0)}</td></tr></tfoot>`;
+  $("#matrix").innerHTML=`<thead><tr><th>Cliente</th><th>Ciudad</th><th>Sale de</th>${ps.map(p=>`<th class="pc" title="${esc(p.nombre)} · ID ${esc(PA(p))}">${esc(CO(p))}${p.unidad==="kg"?" kg":""}</th>`).join("")}<th class="pc">CAJ</th><th class="pc">Pal.</th></tr></thead><tbody>${os.map(o=>{const s=orderStats(o);const r=origenDe(o);return `<tr><td>${esc(nomL(o))}</td><td class="note">${esc(o.ciu||"")}</td><td class="note${r.id?"":" warn"}" title="${esc(r.id?ORIG_POR[r.por]:"Sin definir")}">${esc(origNom(r.id))}</td>${ps.map(p=>{const it=o.items[p.id];const q=it&&it.q>0?it.q:0;return `<td class="n${q?"":" z"}">${q?esc(nf1.format(q)):"·"}</td>`}).join("")}<td class="n"><b>${esc(nf1.format(s.cajas))}</b></td><td class="n">${s.pallets}</td></tr>`}).join("")}</tbody>
+   <tfoot><tr><td>Total</td><td></td><td></td>${tot.map(t=>`<td class="n">${esc(nf1.format(t.q))}</td>`).join("")}<td class="n">${esc(nf1.format(tot.reduce((a,t)=>a+t.c,0)))}</td><td class="n">${os.reduce((a,o)=>a+orderStats(o).pallets,0)}</td></tr></tfoot>`;
 }
 function matrixAoa(){
   const tot=prodTotals();const ps=tot.map(t=>t.p);const os=validOrders().sort((a,b)=>nomL(a).localeCompare(nomL(b)));
-  const aoa=[["ID","Cliente","Sucursal","Ciudad",...ps.map(p=>CO(p)+(p.unidad==="kg"?" (kg)":"")),"CAJ","Pallets","Importe"]];
-  for(const o of os){const s=orderStats(o);aoa.push([o.cli,o.nom,+o.suc>1?o.sucNom||"Sucursal "+o.suc:"",o.ciu||"",...ps.map(p=>{const it=o.items[p.id];return it&&it.q>0?it.q:0}),Math.round(s.cajas*10)/10,s.pallets,Math.round(s.imp)])}
-  aoa.push(["","TOTAL","","",...tot.map(t=>t.q),Math.round(tot.reduce((a,t)=>a+t.c,0)*10)/10,os.reduce((a,o)=>a+orderStats(o).pallets,0),Math.round(tot.reduce((a,t)=>a+t.imp,0))]);
+  const aoa=[["ID","Cliente","Sucursal","Ciudad","Sale de",...ps.map(p=>CO(p)+(p.unidad==="kg"?" (kg)":"")),"CAJ","Pallets","Importe"]];
+  for(const o of os){const s=orderStats(o);aoa.push([o.cli,o.nom,+o.suc>1?o.sucNom||"Sucursal "+o.suc:"",o.ciu||"",origNom(origenDe(o).id),...ps.map(p=>{const it=o.items[p.id];return it&&it.q>0?it.q:0}),Math.round(s.cajas*10)/10,s.pallets,Math.round(s.imp)])}
+  aoa.push(["","TOTAL","","","",...tot.map(t=>t.q),Math.round(tot.reduce((a,t)=>a+t.c,0)*10)/10,os.reduce((a,o)=>a+orderStats(o).pallets,0),Math.round(tot.reduce((a,t)=>a+t.imp,0))]);
   return aoa;
 }
 const tsv=aoa=>aoa.map(r=>r.map(v=>typeof v==="number"?String(v).replace(".",","):String(v).replace(/\t|\n/g," ")).join("\t")).join("\n");
 $("#copyMx").addEventListener("click",()=>copyText(tsv(matrixAoa()),"Matriz copiada: pegala en Excel"));
-$("#copyProd").addEventListener("click",()=>{const t=prodTotals();copyText(tsv([["Producto","Clientes","Cantidad","Unidad","CAJ","Importe"],...t.map(x=>[x.p.nombre,x.n,x.q,x.p.unidad,Math.round(x.c*10)/10,Math.round(x.imp)])]),"Tabla copiada: pegala en Excel")});
+// Producto × origen (30/11): lo usan "Copiar tabla" y la hoja "Por origen" del Excel.
+function origenAoa(){const t=prodTotals(),G=origGrupos();
+  const aoa=[["Código","Producto","Unidad",...G.map(g=>g.nom),"Total","CAJ","Importe"]];
+  for(const x of t)aoa.push([CO(x.p),x.p.nombre,x.p.unidad==="kg"?"kg":"CAJ",...G.map(g=>g.q.get(x.p.id)||0),x.q,Math.round(x.c*10)/10,Math.round(x.imp)]);
+  aoa.push(["","TOTAL CAJ","",...G.map(g=>Math.round(g.caj*10)/10),"",Math.round(t.reduce((a,x)=>a+x.c,0)*10)/10,Math.round(t.reduce((a,x)=>a+x.imp,0))]);
+  aoa.push(["","Kg","",...G.map(g=>Math.round(g.kg)),"","",""],["","Pallets","",...G.map(g=>g.pal),"","",""],["","Pedidos","",...G.map(g=>g.os.length),"","",""]);
+  return aoa}
+$("#copyProd").addEventListener("click",()=>copyText(tsv(origenAoa()),"Tabla copiada: pegala en Excel"));
 $("#xlsxBtn").addEventListener("click",async()=>{
   if(typeof XLSX==="undefined"){toast("No se pudo cargar el generador de Excel");return}
   const os=validOrders().sort((a,b)=>(a.creado||0)-(b.creado||0));if(!os.length){toast("No hay pedidos para exportar");return}
-  const rows=[["Fecha entrega","N°","ID cliente","Cliente","Sucursal","Dirección","Ciudad","ID artículo","Código","Producto","Cantidad","Unidad","CAJ","Precio","Importe","Estado","Observaciones","Tomado por","Última edición"]];
-  os.forEach((o,i)=>{const s=orderStats(o);for(const l of s.lines)rows.push([S.fecha,i+1,o.cli,o.nom,+o.suc>1?o.sucNom||"Sucursal "+o.suc:"",o.dir||"",o.ciu||"",PA(l.p),CO(l.p),l.p.nombre,l.q,l.p.unidad,Math.round(cajasEq(l.p,l.q)*10)/10,l.pr,Math.round(l.q*l.pr),o.estado||"pendiente",o.obs||"",nameOf(o.por),o.log&&o.log.length>1?nameOf(o.log[o.log.length-1].u)+" "+hhmm(o.log[o.log.length-1].t):""])});
+  const rows=[["Fecha entrega","N°","ID cliente","Cliente","Sucursal","Dirección","Ciudad","Sale de","ID artículo","Código","Producto","Cantidad","Unidad","CAJ","Precio","Importe","Estado","Observaciones","Tomado por","Última edición"]];
+  os.forEach((o,i)=>{const s=orderStats(o);const og=origNom(origenDe(o).id);for(const l of s.lines)rows.push([S.fecha,i+1,o.cli,o.nom,+o.suc>1?o.sucNom||"Sucursal "+o.suc:"",o.dir||"",o.ciu||"",og,PA(l.p),CO(l.p),l.p.nombre,l.q,l.p.unidad,Math.round(cajasEq(l.p,l.q)*10)/10,l.pr,Math.round(l.q*l.pr),o.estado||"pendiente",o.obs||"",nameOf(o.por),o.log&&o.log.length>1?nameOf(o.log[o.log.length-1].u)+" "+hhmm(o.log[o.log.length-1].t):""])});
   const wb=XLSX.utils.book_new();
-  const w1=XLSX.utils.aoa_to_sheet(rows);w1["!cols"]=[{wch:11},{wch:4},{wch:8},{wch:34},{wch:16},{wch:30},{wch:18},{wch:26},{wch:7},{wch:9},{wch:6},{wch:7},{wch:10},{wch:13},{wch:11},{wch:30}];
-  XLSX.utils.book_append_sheet(wb,w1,"Pedidos");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(matrixAoa()),"Matriz");
+  const w1=XLSX.utils.aoa_to_sheet(rows);w1["!cols"]=[{wch:11},{wch:4},{wch:8},{wch:34},{wch:16},{wch:30},{wch:18},{wch:12},{wch:10},{wch:12},{wch:30},{wch:9},{wch:6},{wch:7},{wch:10},{wch:11},{wch:11},{wch:30}];
+  const w3=XLSX.utils.aoa_to_sheet(origenAoa());w3["!cols"]=[{wch:12},{wch:30},{wch:6}];
+  XLSX.utils.book_append_sheet(wb,w1,"Pedidos");XLSX.utils.book_append_sheet(wb,w3,"Por origen");XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(matrixAoa()),"Matriz");
   const data=XLSX.write(wb,{type:"array",bookType:"xlsx"});
   saveFile(`Pedidos AVIGURI ${S.fecha}.xlsx`,data);
 });
 
 /* ---------- datos ---------- */
+// Reglas de origen por Grupo y Responsable (30/11). Se editan sobre un borrador y se guardan dentro de la logística (guardarLogistica).
+let orgDraft=null,orgDirty=false;
+function renderOrigenes(){
+  if(!$("#orgGrp"))return;if(!orgDirty)orgDraft=JSON.parse(JSON.stringify(origReglas()));
+  const O=origenes();const sel=(campo,v)=>`<select class="inp" data-org="${campo}" data-v="${esc(v)}"><option value="">—</option>${O.map(o=>`<option value="${esc(o.id)}"${orgDraft[campo][v]===o.id?" selected":""}>${esc(o.nombre)}</option>`).join("")}</select>`;
+  const tabla=(campo,tit,key)=>{const m=new Map();for(const c of S.clientesSis){const v=normReg(c[key]);if(v)m.set(v,(m.get(v)||0)+1)}
+    for(const v in orgDraft[campo])if(!m.has(v))m.set(v,0);
+    return `<thead><tr><th>${tit}</th><th class="n">Clientes</th><th>Sale de</th></tr></thead><tbody>${[...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([v,n])=>`<tr><td>${esc(v)}</td><td class="n">${n}</td><td>${sel(campo,v)}</td></tr>`).join("")}</tbody>`};
+  $("#orgGrp").innerHTML=tabla("grupo","Grupo","grupo");$("#orgResp").innerHTML=tabla("resp","Responsable","resp");
+  $("#orgSave").disabled=!orgDirty}
+$("#v-datos").addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.org||!orgDraft)return;
+  const m=orgDraft[t.dataset.org];if(t.value)m[t.dataset.v]=t.value;else delete m[t.dataset.v];orgDirty=true;$("#orgSave").disabled=false});
+$("#v-datos").addEventListener("click",async e=>{
+  if(e.target.id==="orgDef"){orgDraft=origReglasDef();orgDirty=true;renderOrigenes();toast("Reglas iniciales cargadas: tocá Guardar para usarlas");return}
+  if(e.target.id!=="orgSave"||!orgDraft)return;
+  if(!S.db){toast("Falta conectar la planilla");return}
+  const d={...JSON.parse(JSON.stringify(S.log||{})),origenes:orgDraft};
+  try{const j=await call("guardarLogistica",{logistica:d});S.log=j.logistica||d;if(logDraft)logDraft.origenes=JSON.parse(JSON.stringify(orgDraft));
+    orgDirty=false;renderOrigenes();renderAll();toast("Reglas de origen guardadas");sync(true)}catch(err){toast("No se pudo guardar: "+err.message)}});
 // Clientes con algo en VENTANA_HORARIO que no tiene el formato 09:30>>11:00: el ruteo los toma sin ventana.
 function renderVentanas(){
   const con=S.clientesSis.filter(c=>c.vent),mal=con.filter(c=>!parseVentana(c.vent));S.ventMal=mal;
@@ -1222,7 +1306,7 @@ function renderVentanas(){
 }
 $("#ventCopy").addEventListener("click",()=>{const r=S.ventMal||[];if(!r.length){toast("No hay ventanas para corregir");return}copyText(tsv([["ID","Cliente","Ciudad","VENTANA_HORARIO"],...r.map(c=>[c.id,c.nom,c.ciu,c.vent])]),"Lista copiada: pegala en Excel")});
 function renderDatos(){
-  renderVentanas();
+  renderVentanas();renderOrigenes();
   const i=S.info||{};const pr=S.maestroAct.precios||{};const sa=S.maestroAct.saldos||{};
   const fmtTs=t=>t?new Date(t).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
   $("#baseInfo").innerHTML=`<table><tbody>
