@@ -40,7 +40,7 @@ th{font-weight:800}
 </style>
 </head>
 <body>
-<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 01/12/2026</p></div></header>
+<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 02/12/2026</p></div></header>
 <div class="wrap">
 <nav>
   <b>Contenido</b>
@@ -49,6 +49,7 @@ th{font-weight:800}
   <a href="#lista">3. Pedidos del día</a>
   <a href="#clientes">4. Clientes</a>
   <a href="#consolidado">5. Consolidado</a>
+  <a href="#stock">5b. Stock</a>
   <a href="#ruteo">6. Ruteo</a>
   <a href="#config">7. Depósitos, horarios y zonas</a>
   <a href="#ubicaciones">8. Ubicaciones</a>
@@ -163,6 +164,19 @@ th{font-weight:800}
   <li><b>Excel del día</b> (hojas Pedidos, Por origen y Matriz) y <b>Copiar resumen WhatsApp</b> con todos los pedidos del día. <b>Copiar tabla</b> copia productos × origen.</li>
 </ul>
 <div class="tip"><b>CAJ</b> es la unidad común (cajas y cajones). El trozado se vende en kg y se pasa a CAJ con su peso por caja. Los pallets solo aparecen en el consolidado, los resúmenes y el Excel.</div>
+</section>
+
+<section id="stock">
+<h2>5b. Stock</h2>
+<p>Cuánta mercadería queda disponible en cada depósito para la fecha de entrega elegida.</p>
+<ul>
+  <li>Por producto y depósito (Escobar y Hurlingham): <b>Stock</b> del sistema <b>+ Ingreso de madrugada − Pedidos</b> del día que salen de ese depósito <b>= Disponible</b>. El disponible negativo se marca en rojo: falta mercadería.</li>
+  <li><b>Stock:</b> sale de la hoja <b>STOCK</b> de PEDIDOS BD (una columna CNT_ por depósito). Se actualiza al subir PEDIDOS BD en Datos, como el resto; arriba dice cuándo se subió. Pasando el mouse se ve la fecha del último ingreso de cada artículo. Arrecifes, por ahora, no se usa.</li>
+  <li><b>Ingreso de madrugada:</b> casilla para cargar a mano la mercadería que se espera en el pedido de la madrugada, por producto y depósito, en la unidad del producto (cajas o kg). Se guarda al salir de la casilla o con Enter, vale para la fecha de entrega elegida y lo ven todos. Dejarla vacía o en 0 lo borra.</li>
+  <li><b>Pedidos:</b> se descuentan del depósito del que sale cada pedido, igual que en el Consolidado: lo elegido en <b>Sale de</b>, el camión del ruteo o las reglas por grupo y responsable. Por eso, con el ruteo armado, refleja lo que realmente carga cada depósito. Lo que sale por COTO o está sin definir se avisa arriba y no se descuenta de ningún depósito.</li>
+  <li>Se actualiza sola a medida que se cargan o editan pedidos (cada 15 segundos).</li>
+  <li>Por defecto se ven los productos con stock, ingreso o pedidos; <b>Ver todos los productos</b> muestra el catálogo completo (por ejemplo, para cargar un ingreso de algo que hoy no tiene stock). Se puede ver un solo depósito y <b>Copiar tabla</b> para Excel. Abajo, los artículos con stock que no están en el catálogo de la app.</li>
+</ul>
 </section>
 
 <section id="ruteo">
@@ -304,6 +318,7 @@ th{font-weight:800}
   <tr><td>CLIENTES_BD</td><td>ID_CLI, CLIENTE, DIRECCION, CIUDAD_CP, TELEFONO, VENTANA_HORARIO, FECHA_ALTA, GRUPO_CLIENTE, RESPONSABLE, VENDEDOR</td></tr>
   <tr><td>VENTAS</td><td>Últimos precios por cliente y producto, y actividad de compras (por ID_ART)</td></tr>
   <tr><td>SALDOS ACTUALES</td><td>Saldo, crédito, última compra y último pago</td></tr>
+  <tr><td>STOCK</td><td>Stock por artículo (ID_ART) y depósito: columnas CNT_ESCOBAR, CNT_HURLINGHAM y la fecha del último ingreso (F_U_ING_…). Para la pestaña Stock.</td></tr>
 </table>
 <p>Los artículos nuevos se dan de alta solos con un código editable. Se excluyen los ajustes (DIFERENCIA, BONIFICACION, DECOMISO, NO REGISTRADO).</p>
 <h3>Ventanas horarias a corregir</h3>
@@ -329,7 +344,7 @@ th{font-weight:800}
 <h2>10. Administración</h2>
 <ul>
   <li><b>Dónde están los datos:</b> en una planilla de Google privada. La página se conecta con un puente de Apps Script (<code>Code.gs</code>).</li>
-  <li><b>Actualizar Code.gs:</b> en la planilla, Extensiones › Apps Script, reemplazar todo el contenido, guardar y hacer <b>Implementar › Administrar implementaciones › lápiz › Nueva versión › Implementar</b>. La dirección no cambia. Versión actual: <b>13</b> (la 8 agregó los links para el chofer y la hoja <code>Repartos</code>; la 9, el aviso de cambios cruzados en rutas y pedidos y lecturas más rápidas; la 10, el horario de recepción de las sucursales, columna <code>ventana</code> de la hoja Sucursales; la 11, el tilde Sin precio, columna <code>sinPrecio</code> de la hoja Pedidos; la 12, el origen elegido a mano, columna <code>origen</code> de la hoja Pedidos; la 13, el rol Solo lectura).</li>
+  <li><b>Actualizar Code.gs:</b> en la planilla, Extensiones › Apps Script, reemplazar todo el contenido, guardar y hacer <b>Implementar › Administrar implementaciones › lápiz › Nueva versión › Implementar</b>. La dirección no cambia. Versión actual: <b>14</b> (la 8 agregó los links para el chofer y la hoja <code>Repartos</code>; la 9, el aviso de cambios cruzados en rutas y pedidos y lecturas más rápidas; la 10, el horario de recepción de las sucursales, columna <code>ventana</code> de la hoja Sucursales; la 11, el tilde Sin precio, columna <code>sinPrecio</code> de la hoja Pedidos; la 12, el origen elegido a mano, columna <code>origen</code> de la hoja Pedidos; la 13, el rol Solo lectura; la 14, el stock y el ingreso de madrugada, hojas <code>Stock</code> e <code>Ingresos</code>).</li>
   <li><b>Pruebas automáticas:</b> antes de cada publicación se corre un conjunto de pruebas que usa datos inventados y no toca la planilla.</li>
   <li><b>Conexión:</b> solo la ven los administradores. Desde la pantalla de ingreso, "Acceso técnico (administrador)" permite entrar con la clave maestra en caso de emergencia.</li>
   <li><b>Renovar la clave maestra:</b> en Apps Script, elegir la función <code>renovarClave</code> arriba y tocar <b>Ejecutar</b>. La clave nueva aparece en el <b>Registro de ejecución</b>; la anterior deja de andar en el acto. No hace falta nueva implementación y no afecta a los usuarios con contraseña ni a los links del chofer. Guardarla en un lugar seguro y no compartirla por chat ni WhatsApp.</li>
@@ -358,6 +373,7 @@ th{font-weight:800}
 <section id="cambios">
 <h2>12. Historial de cambios</h2>
 <ul class="cambios">
+  <li><span class="fecha">02/12/2026</span> · Pestaña <b>Stock</b>: stock de cada depósito (hoja STOCK de PEDIDOS BD) + ingreso de madrugada cargado a mano − pedidos del día = disponible, en vivo. Requiere Code.gs versión 14.</li>
   <li><span class="fecha">01/12/2026</span> · Rol <b>Solo lectura</b> para usuarios que solo tienen que ver la información. El rol de cada usuario se puede cambiar desde la tabla de Usuarios. Requiere Code.gs versión 13.</li>
   <li><span class="fecha">30/11/2026</span> · Consolidado <b>por origen</b> (Escobar, Hurlingham, COTO): tarjetas, columnas por producto, hoja "Por origen" en el Excel. Selector <b>Sale de</b> en el pedido y reglas por Grupo y Responsable en Datos. Elegir el origen a mano requiere Code.gs versión 12; el automático funciona igual.</li>
   <li><span class="fecha">20/11/2026</span> · Tilde <b>Sin precio</b> en el pedido: el chofer no ve los precios de ese cliente o sucursal. Requiere Code.gs versión 11.</li>

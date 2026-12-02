@@ -88,6 +88,10 @@ main{padding-block:16px 60px}
 /* Solo lectura (01/12): se ocultan los botones que guardan. Lo que quede igual lo rechaza la planilla. */
 body.ro #edSave,body.ro #edAnular,body.ro #provNew,body.ro #sucAdd,body.ro #sucEdit,body.ro #repLast,body.ro #rtSug,body.ro [data-addflete],
 body.ro #lgSave,body.ro #lgZprop,body.ro #orgSave,body.ro #orgDef,body.ro #drop,body.ro [data-mv],body.ro [data-up],body.ro [data-dn],body.ro [data-pick],body.ro [data-opt],body.ro [data-replink]{display:none!important}
+#stTbl th.stdep{text-align:center;border-bottom:2px solid var(--verde)}
+#stTbl .sting{width:78px;text-align:right;padding:3px 6px}
+#stTbl td.stdisp{font-weight:800;color:var(--ok)}
+#stTbl td.stdisp.neg{color:var(--danger);background:var(--danger-soft)}
 .osum{display:flex;gap:8px;flex-wrap:wrap}
 .ocard{flex:1 1 170px;border:1.5px solid var(--line);border-radius:10px;padding:8px 11px;display:flex;flex-direction:column;gap:2px;font-size:13px}
 .ocard>b{font-size:14.5px;color:var(--ok)}
@@ -319,6 +323,7 @@ body.mapfull{overflow:hidden}
       <button class="tab" role="tab" data-v="pedidos" aria-selected="true">Pedidos</button>
       <button class="tab" role="tab" data-v="clientes" aria-selected="false">Clientes</button>
       <button class="tab" role="tab" data-v="consolidado" aria-selected="false">Consolidado</button>
+      <button class="tab" role="tab" data-v="stock" aria-selected="false">Stock</button>
       <button class="tab" role="tab" data-v="ruteo" aria-selected="false">Ruteo</button>
       <button class="tab" role="tab" data-v="ubicaciones" aria-selected="false">Ubicaciones</button>
       <button class="tab" role="tab" data-v="datos" aria-selected="false">Datos</button>
@@ -459,6 +464,15 @@ body.mapfull{overflow:hidden}
     </div>
   </section>
 
+  <section id="v-stock" hidden>
+    <div class="panel">
+      <div class="ph"><h2>Stock por depósito</h2><span class="sp"></span><select id="stDep" class="inp" style="width:auto" aria-label="Depósito"></select><label class="note" style="display:flex;gap:5px;align-items:center;white-space:nowrap"><input type="checkbox" id="stTodos"> Ver todos los productos</label><button class="btn sm" id="stCopy" type="button">Copiar tabla</button></div>
+      <div class="pb" id="stTop"></div>
+      <div class="tblwrap"><table id="stTbl"></table></div>
+      <div class="pb" id="stOtros"></div>
+    </div>
+  </section>
+
   <section id="v-datos" hidden>
     <div class="cards">
       <div class="panel">
@@ -470,6 +484,7 @@ body.mapfull{overflow:hidden}
             <li><b>Clientes</b>: ID_CLI, CLIENTE, DIRECCION, CIUDAD_CP (hoja CLIENTES_BD)</li>
             <li><b>Últimos precios</b>: FECHA, ID_CLI, ARTICULO, CANTIDAD, PRECIO (hoja VENTAS)</li>
             <li><b>Saldos</b>: ID_CLI, S_DEUDA, CREDITO_ASIG (hoja SALDOS ACTUALES)</li>
+            <li><b>Stock</b>: ID_ART, ARTICULO y una columna CNT_ por depósito, por ejemplo CNT_ESCOBAR y CNT_HURLINGHAM (hoja STOCK)</li>
           </ul>
           <label class="drop" id="drop"><input type="file" id="fileIn" accept=".xlsx,.xlsm,.xls,.csv"><b>Elegí o soltá el archivo acá</b><br><span class="note">.xlsx, .xlsm o .csv · Los clientes se agregan o actualizan por ID; nunca se borran.</span></label>
           <div id="impOut"></div>
@@ -749,7 +764,7 @@ function renderKpis(){
 function setFecha(f){
   if(S.ed&&S.ed.dirty&&!confirmDiscard()){$("#dDate").value=S.fecha;return}
   S.fecha=f;S.rutaSel=null;S.rutaSelInfo="";$("#dDate").value=f;$("#dLabel").textContent=dLong(f);
-  closeEditor(true);S.dia={pedidos:{}};S.ruta=null;S.repartos=[];S.repAbierto=null;S.pick=null;S.fit=true;S.v.dFecha=null; // al cambiar de fecha se vuelve a bajar el día, aunque sea la misma
+  closeEditor(true);S.dia={pedidos:{}};S.ruta=null;S.repartos=[];S.ingresos={};S.repAbierto=null;S.pick=null;S.fit=true;S.v.dFecha=null; // al cambiar de fecha se vuelve a bajar el día, aunque sea la misma
   renderAll();subscribeDay();loadHist();
 }
 let discardArmed=0;
@@ -1053,7 +1068,7 @@ async function sync(silent){
   syncing=false;
 }
 function applyDay(d){
-  S.dia={pedidos:d.pedidos||{}};S.ruta=d.ruta||null;S.rutaVer=(d.ruta&&d.ruta.actualizado)||"";S.repartos=d.repartos||[];
+  S.dia={pedidos:d.pedidos||{}};S.ruta=d.ruta||null;S.rutaVer=(d.ruta&&d.ruta.actualizado)||"";S.repartos=d.repartos||[];S.ingresos=d.ingresos||{};
   if(S.ruta&&S.ruta.sel&&!S.rutaSel){S.rutaSel=S.ruta.sel;S.rutaSelInfo="selección guardada"}
   if(S.ed&&S.ed.base){const cur=S.dia.pedidos[S.ed.key];if(cur&&cur.editado!==S.ed.base.editado&&cur.editPor!==S.uid){if(S.ed.dirty){S.ed.remoteChanged=true;S.ed.forzar=true;S.ed.base=cur;renderEditor()}else{openEditor(S.ed.cli,true,S.ed.lg.n)}}}   // conserva la sucursal (revisión 18/11)
 }
@@ -1070,7 +1085,7 @@ async function loadHist(){
 function applyMaestro(mx){
   const info=mx.info||{};
   S.precios=mx.precios||{};for(const k in _hp)delete _hp[k];
-  S.saldos=mx.saldos||{};
+  S.saldos=mx.saldos||{};S.stock=mx.stock||{};S.stockAct=info.stockAct||"";S.stockOrigen=info.stockOrigen||"";
   S.info={clientesOrigen:info.clientesOrigen||"",actualizado:info.clientesAct||""};
   S.maestroAct.precios={origen:info.preciosOrigen||"",actualizado:info.preciosAct||""};
   S.maestroAct.saldos={origen:info.saldosOrigen||"",actualizado:info.saldosAct||""};
@@ -1282,6 +1297,59 @@ $("#xlsxBtn").addEventListener("click",async()=>{
   const data=XLSX.write(wb,{type:"array",bookType:"xlsx"});
   saveFile(`Pedidos AVIGURI ${S.fecha}.xlsx`,data);
 });
+
+/* ---------- stock (02/12) ----------
+   Por depósito y producto: stock del sistema (hoja STOCK de PEDIDOS BD) + ingreso estimado de la madrugada (lo cargan a mano, por
+   fecha de entrega) − pedidos del día que salen de ese depósito (origenDe: elegido, camión del ruteo o reglas) = disponible.
+   Unidades: las del producto (cajas o kg), igual que el stock del sistema. */
+let STF={dep:"",todos:false};try{Object.assign(STF,JSON.parse(localStorage.getItem("pa_stf")||"{}"))}catch(e){}
+const stockDeps=()=>((S.log&&S.log.depositos)||[]).map(d=>({id:d.id,nombre:d.nombre}));
+function stockModelo(){
+  const deps=stockDeps(),G=origGrupos(),byO=new Map(G.map(g=>[g.id,g])),st=S.stock||{},ing=S.ingresos||{};
+  const porArt=new Map(S.productos.filter(p=>p.art).map(p=>[String(p.art),p]));const rows=new Map();
+  const fila=(key,p,nombre,grupo)=>{let r=rows.get(key);if(!r){r={key,p,nombre:p?p.nombre:nombre,grupo:grupo||"",dep:{}};rows.set(key,r)}return r};
+  const celda=(r,d)=>r.dep[d]||(r.dep[d]={st:null,f:"",ing:0,ped:0});
+  for(const k in st){const i=k.lastIndexOf("|"),art=k.slice(0,i),d=k.slice(i+1),v=st[k],p=porArt.get(art);
+    const c=celda(fila(p?p.id:"art:"+art,p,v[2]||"ID "+art,v[3]),d);c.st=(c.st||0)+(+v[0]||0);c.f=v[1]||c.f}
+  for(const k in ing){const i=k.indexOf("|"),p=prodById(k.slice(i+1));if(p)celda(fila(p.id,p),k.slice(0,i)).ing=+ing[k].cant||0}
+  for(const d of deps){const g=byO.get(d.id);if(!g)continue;for(const [pid,q] of g.q){const p=prodById(pid);if(p)celda(fila(p.id,p),d.id).ped+=q}}
+  const all=[...rows.values()];for(const r of all)for(const d in r.dep){const c=r.dep[d];c.disp=(c.st||0)+c.ing-c.ped}
+  const fuera=G.filter(g=>!deps.some(d=>d.id===g.id));   // COTO y Sin definir: no se descuentan de ningún depósito
+  return {deps,cat:all.filter(r=>r.p).sort((a,b)=>(a.p.orden||0)-(b.p.orden||0)||a.nombre.localeCompare(b.nombre)),otros:all.filter(r=>!r.p).sort((a,b)=>a.nombre.localeCompare(b.nombre)),fuera}}
+function renderStock(){
+  if(!$("#stTbl"))return;if($("#stTbl").contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;   // no pisar lo que se está escribiendo
+  const M=stockModelo();const sel=$("#stDep");
+  sel.innerHTML=`<option value="">Todos los depósitos</option>`+M.deps.map(d=>`<option value="${esc(d.id)}">${esc(d.nombre)}</option>`).join("");sel.value=M.deps.some(d=>d.id===STF.dep)?STF.dep:"";$("#stTodos").checked=!!STF.todos;
+  const ds=M.deps.filter(d=>!sel.value||d.id===sel.value);const puede=!S.lectura&&!(S.ver&&S.ver<14);
+  const act=S.stockAct?new Date(S.stockAct).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  const tops=[`<div class="note">Entrega del <b>${esc(dLong(S.fecha))}</b>. ${act?`Stock del sistema subido el ${esc(act)} (hoja ${esc(S.stockOrigen||"STOCK")} de PEDIDOS BD).`:"Todavía no se subió el stock: agregá la hoja STOCK a PEDIDOS BD y subilo en Datos."} Los pedidos se descuentan del depósito del que salen (camión del ruteo, Sale de o reglas, como en el Consolidado).</div>`];
+  if(S.ver&&S.ver<14)tops.push(`<div class="banner warn" style="margin-top:8px">Para guardar el stock y el ingreso de la madrugada hay que actualizar Code.gs a la versión 14.</div>`);
+  if(M.fuera.length)tops.push(`<div class="note" style="margin-top:6px">No se descuentan de ningún depósito: ${M.fuera.map(g=>`<b>${esc(g.nom)}</b> ${g.os.length} pedido${g.os.length===1?"":"s"} (${esc(nf1.format(g.caj))} CAJ)`).join(" · ")}.</div>`);
+  $("#stTop").innerHTML=tops.join("");
+  const un=p=>p.unidad==="kg"?" kg":"";const fmt=(v,p)=>v==null?"—":esc(nf1.format(v))+un(p);
+  const rows=M.cat.filter(r=>STF.todos||ds.some(d=>{const c=r.dep[d.id];return c&&((c.st||0)!==0||c.ing||c.ped)}));
+  const tot={};for(const d of ds)tot[d.id]={st:0,ing:0,ped:0,disp:0};
+  for(const r of rows)for(const d of ds){const c=r.dep[d.id];if(!c)continue;const t=tot[d.id];t.st+=cajasEq(r.p,c.st||0);t.ing+=cajasEq(r.p,c.ing);t.ped+=cajasEq(r.p,c.ped);t.disp+=cajasEq(r.p,c.disp)}
+  const head=`<thead><tr><th rowspan="2">Producto</th>${ds.map(d=>`<th colspan="4" class="stdep">${esc(d.nombre)}</th>`).join("")}</tr><tr>${ds.map(()=>`<th class="n">Stock</th><th class="n">+ Ingreso madrugada</th><th class="n">− Pedidos</th><th class="n">= Disponible</th>`).join("")}</tr></thead>`;
+  const body=rows.map(r=>`<tr><td><b>${esc(CO(r.p))}</b> <span class="note">${esc(r.p.nombre)} · ${r.p.unidad==="kg"?"kg":"CAJ"}</span></td>${ds.map(d=>{const c=r.dep[d.id]||{st:null,ing:0,ped:0,disp:0};
+      return `<td class="n" title="${c.f?"Último ingreso "+esc(dShort(c.f)):""}">${fmt(c.st,r.p)}</td><td class="n"><input class="inp sting" inputmode="decimal" data-ing="${esc(d.id)}|${esc(r.p.id)}" value="${c.ing?esc(nf1.format(c.ing)):""}" placeholder="0"${puede?"":" disabled"} aria-label="Ingreso de madrugada de ${esc(CO(r.p))} en ${esc(d.nombre)}"></td><td class="n">${c.ped?fmt(c.ped,r.p):'<span class="muted">·</span>'}</td><td class="n stdisp${c.disp<0?" neg":""}">${fmt(c.disp,r.p)}</td>`}).join("")}</tr>`).join("");
+  const foot=`<tfoot><tr><td>Total en CAJ</td>${ds.map(d=>{const t=tot[d.id];return `<td class="n">${esc(nf1.format(t.st))}</td><td class="n">${esc(nf1.format(t.ing))}</td><td class="n">${esc(nf1.format(t.ped))}</td><td class="n stdisp${t.disp<0?" neg":""}">${esc(nf1.format(t.disp))}</td>`}).join("")}</tr></tfoot>`;
+  $("#stTbl").innerHTML=rows.length?head+`<tbody>${body}</tbody>`+foot:`<tbody><tr><td><div class="empty"><b>Sin stock ni pedidos para mostrar</b>${S.stockAct?"Tildá \"Ver todos los productos\" para cargar un ingreso de madrugada.":"Subí PEDIDOS BD con la hoja STOCK en la pestaña Datos."}</div></td></tr></tbody>`;
+  const otros=M.otros.filter(r=>ds.some(d=>r.dep[d.id]&&r.dep[d.id].st));
+  $("#stOtros").innerHTML=otros.length?`<details><summary class="note">Otros artículos con stock que no están en el catálogo de la app (${otros.length})</summary><div class="tblwrap" style="margin-top:6px"><table><thead><tr><th>Artículo</th><th>Grupo</th>${ds.map(d=>`<th class="n">${esc(d.nombre)}</th>`).join("")}</tr></thead><tbody>${otros.map(r=>`<tr><td>${esc(r.nombre)} <span class="note">ID ${esc(r.key.slice(4))}</span></td><td class="note">${esc(r.grupo)}</td>${ds.map(d=>`<td class="n">${r.dep[d.id]&&r.dep[d.id].st!=null?esc(nf1.format(r.dep[d.id].st)):"—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`:"";
+}
+function stockAoa(){const M=stockModelo(),ds=M.deps;const aoa=[["Código","Producto","Unidad",...ds.flatMap(d=>[d.nombre+" stock",d.nombre+" ingreso",d.nombre+" pedidos",d.nombre+" disponible"])]];
+  for(const r of M.cat)aoa.push([CO(r.p),r.p.nombre,r.p.unidad==="kg"?"kg":"CAJ",...ds.flatMap(d=>{const c=r.dep[d.id]||{st:0,ing:0,ped:0,disp:0};return [c.st||0,c.ing,c.ped,Math.round(c.disp*10)/10]})]);return aoa}
+$("#stDep").addEventListener("change",e=>{STF.dep=e.target.value;try{localStorage.setItem("pa_stf",JSON.stringify(STF))}catch(x){}renderStock()});
+$("#stTodos").addEventListener("change",e=>{STF.todos=e.target.checked;try{localStorage.setItem("pa_stf",JSON.stringify(STF))}catch(x){}renderStock()});
+$("#stCopy").addEventListener("click",()=>copyText(tsv(stockAoa()),"Tabla de stock copiada: pegala en Excel"));
+// Ingreso de la madrugada: se guarda al salir de la casilla (o con Enter) y lo ven todos.
+$("#stTbl").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.ing)e.target.blur()});
+$("#stTbl").addEventListener("change",async e=>{const t=e.target;if(!t.dataset.ing)return;const [dep,prod]=t.dataset.ing.split("|");const cant=Math.max(0,parseNum(t.value));
+  const prev=((S.ingresos||{})[dep+"|"+prod]||{}).cant||0;if(cant===prev){t.value=cant?nf1.format(cant):"";return}
+  try{t.disabled=true;S.lastWrite=Date.now();const j=await call("guardarIngreso",{fecha:S.fecha,dep,prod,cant});S.ingresos=j.ingresos||S.ingresos;S.lastWrite=Date.now();
+    const p=prodById(prod);toast(`Ingreso guardado · ${p?CO(p):prod} en ${origNom(dep)}: ${cant?nf1.format(cant):"sin ingreso"}`)}
+  catch(err){toast("No se pudo guardar el ingreso: "+err.message)}finally{t.disabled=false;renderStock()}});
 
 /* ---------- datos ---------- */
 // Reglas de origen por Grupo y Responsable (30/11). Se editan sobre un borrador y se guardan dentro de la logística (guardarLogistica).
@@ -1507,12 +1575,20 @@ function mergeCatalog(productos,arts){
 }
 /*PARSEBOOK*/function parseBook(XLSX,buf,size,productos){
   const meta=XLSX.read(buf,{type:"array",bookSheets:true});
-  const known=["CLIENTESCP","CLIENTESBD","CLIENTES","VENTAS","SALDOSACTUALES"];
+  const known=["CLIENTESCP","CLIENTESBD","CLIENTES","VENTAS","SALDOSACTUALES","STOCK"];
   let names=meta.SheetNames;if(size>3e6){const k=names.filter(n=>known.includes(H(n)));if(k.length)names=k}
   const wb=XLSX.read(buf,{type:"array",sheets:names,dense:true});
-  const res={clientes:null,ventas:null,saldos:null};
+  const res={clientes:null,ventas:null,saldos:null,stock:null};
   for(const n of names){const ws=wb.Sheets[n];if(!ws)continue;const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});
     let fh;
+    // Stock por depósito (02/12): hoja STOCK con ID_ART y una columna CNT_<DEPÓSITO> (+ F_U_ING_<DEPÓSITO>) por depósito.
+    if(!res.stock&&(fh=findHeader(aoa,[["IDART"],["ARTICULO"]]))&&fh.h.some(x=>/^CNT/.test(x))){
+      const h=fh.h,iA=col(h,["IDART"]),iN=col(h,["ARTICULO"]),iG=col(h,["GRUPO"]);
+      const deps=h.map((x,i)=>({x,i})).filter(o=>/^CNT/.test(o.x)&&o.x!=="CNTSIST").map(o=>{const nom=o.x.slice(3);return {nom,iC:o.i,iF:col(h,["FUING"+nom])}});
+      const rows=[];for(let r=fh.r+1;r<aoa.length;r++){const row=aoa[r];if(!row)continue;const art=String(row[iA]==null?"":row[iA]).trim().replace(/\.0+$/,"");if(!art)continue;
+        const by={};for(const d of deps)by[d.nom]=[parseNum(row[d.iC]),d.iF>=0?xlDate(row[d.iF]):""];
+        rows.push({art,nombre:String(row[iN]||"").trim(),grupo:iG>=0?String(row[iG]||"").trim():"",by})}
+      res.stock={hoja:n,deps:deps.map(d=>d.nom),rows};continue}
     if(!res.ventas&&(fh=findHeader(aoa,[["FECHA"],["ARTICULO"],["PRECIO"],["IDCLI","IDCLIENTE"]]))){
       const h=fh.h,iF=col(h,["FECHA"]),iC=col(h,["IDCLI","IDCLIENTE"]),iA=col(h,["ARTICULO"]),iQ=col(h,["CANTIDAD"]),iP=col(h,["PRECIO"]);
       const iR=col(h,["RUBRO"]),iId=col(h,["IDART","IDARTICULO","IDARTIC","ARTID","CODART","CODARTICULO","IDPRODUCTO","CODIGOARTICULO"]);const m={},arts={},act={};let n2=0,amin=1e9,amax=0;
@@ -1537,6 +1613,11 @@ function mergeCatalog(productos,arts){
   }
   return res;
 }/*END*/
+// Columnas CNT_<NOMBRE> → depósitos de Logística por nombre (CNT_ESCOBAR → Escobar). Las que no son un depósito (ej. ARRECIFES) no se usan.
+function stockMap(st){const deps=(S.log&&S.log.depositos)||[],m={},otros=[];
+  for(const nom of st.deps){const d=deps.find(x=>H(x.nombre)===nom||H(x.nombre).includes(nom)||nom.includes(H(x.nombre)));if(!d){otros.push(nom);continue}
+    for(const r of st.rows){const v=r.by[nom];if(!v)continue;m[r.art+"|"+d.id]=[v[0],v[1],r.nombre,r.grupo]}}
+  return {m,otros}}
 let pending=null;
 async function readFile(file){
   const out=$("#impOut");out.innerHTML=`<div class="banner info">Leyendo ${esc(file.name)}…${file.size>5e6?" (archivo grande, puede tardar unos segundos)":""}</div>`;
@@ -1545,7 +1626,7 @@ async function readFile(file){
   try{
     const buf=await file.arrayBuffer();
     const res=parseBook(XLSX,buf,file.size,S.productos);
-    if(!res.clientes&&!res.ventas&&!res.saldos){out.innerHTML=`<div class="banner warn">No encontré hojas con los encabezados esperados en ${esc(file.name)}. Revisá que la primera fila (o una de las primeras) tenga ID_CLI, CLIENTE, etc.</div>`;return}
+    if(!res.clientes&&!res.ventas&&!res.saldos&&!res.stock){out.innerHTML=`<div class="banner warn">No encontré hojas con los encabezados esperados en ${esc(file.name)}. Revisá que la primera fila (o una de las primeras) tenga ID_CLI, CLIENTE, etc.</div>`;return}
     pending=res;
     const li=[];
     if(res.clientes){const nuevos=res.clientes.rows.filter(r=>!S.cliById.has(r[0])).length;li.push(`<li><b>Clientes</b> (hoja ${esc(res.clientes.hoja)}): ${nf0.format(res.clientes.rows.length)} filas · ${nf0.format(nuevos)} nuevos</li>`);
@@ -1560,6 +1641,9 @@ async function readFile(file){
       if(mc.renombrados.length)li.push(`<li><b>${mc.renombrados.length} nombres</b> se actualizan según el sistema: ${mc.renombrados.map(r=>"ID "+esc(PA(r.p))+" → "+esc(r.a)).join(", ")}</li>`);
       if(mc.nuevos.length)li.push(`<li><b>${mc.nuevos.length} productos nuevos</b> se agregan al catálogo: ${mc.nuevos.map(p=>esc(CO(p))).join(", ")}. Podés cambiar códigos y unidades en Productos.</li>`)}
     if(res.saldos)li.push(`<li><b>Saldos</b> (hoja ${esc(res.saldos.hoja)}): ${nf0.format(Object.keys(res.saldos.m).length)} clientes (reemplaza la lista actual)</li>`);
+    if(res.stock){const sm=stockMap(res.stock);const usados=[...new Set(Object.keys(sm.m).map(k=>k.split("|")[1]))].map(origNom);
+      li.push(`<li><b>Stock</b> (hoja ${esc(res.stock.hoja)}): ${nf0.format(res.stock.rows.length)} artículos de ${esc(usados.join(" y ")||"ningún depósito")}${sm.otros.length?` · no se usan las columnas de ${esc(sm.otros.join(", "))} (no es un depósito de Logística)`:""}</li>`);
+      if(S.ver&&S.ver<14)li.push(`<li style="color:var(--danger)"><b>Para guardar el stock hay que actualizar Code.gs a la versión 14.</b> El resto se importa igual.</li>`)}
     out.innerHTML=`<div class="banner info"><ul style="margin:0;padding-left:18px">${li.join("")}</ul></div><button class="btn pri" id="impGo">Actualizar base</button> <button class="btn" id="impNo">Descartar</button>`;
   }catch(e){out.innerHTML=`<div class="banner warn">No pude leer el archivo: ${esc(e&&e.message||e)}</div>`}
 }
@@ -1580,6 +1664,7 @@ $("#impOut").addEventListener("click",async e=>{
     pasos.push(["Últimos precios",{parte:"precios",m,origen:p.ventas.hoja,filas:p.ventas.filas}]);
     pasos.push(["Actividad de compras",{parte:"actividad",m:p.ventas.act,desde:p.ventas.desde,hasta:p.ventas.hasta,origen:p.ventas.hoja}])}
   if(p.saldos)pasos.push(["Saldos",{parte:"saldos",m:p.saldos.m,origen:p.saldos.hoja}]);
+  if(p.stock&&!(S.ver&&S.ver<14))pasos.push(["Stock",{parte:"stock",m:stockMap(p.stock).m,origen:p.stock.hoja}]);
   // v9: solo la última parte avisa a los demás que hay maestros nuevos (así los bajan una vez y completos).
   {const ult=pasos.map(p=>!p[1]._prod).lastIndexOf(true);pasos.forEach((p,i)=>{if(!p[1]._prod)p[1].fin=i===ult})}
   const t0=performance.now();S.busy=true;
@@ -2525,7 +2610,7 @@ $("#ubBack").addEventListener("click",()=>{S.backToRuteo=false;S.ubOnly=null;sho
 
 /* ---------- views ---------- */
 function showView(v){if(v!=="ubicaciones"){S.ubOnly=null;S.backToRuteo=false}S.view=v;document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.v===v)));
-  for(const k of ["pedidos","clientes","consolidado","ubicaciones","ruteo","datos"])$("#v-"+k).hidden=k!==v;if(v==="ruteo")renderRuteo();if(v==="ubicaciones")renderUb();if(v==="consolidado")renderConsol();if(v==="clientes")renderClientes();if(v==="datos")renderDatos();
+  for(const k of ["pedidos","clientes","consolidado","stock","ubicaciones","ruteo","datos"])$("#v-"+k).hidden=k!==v;if(v==="stock")renderStock();if(v==="ruteo")renderRuteo();if(v==="ubicaciones")renderUb();if(v==="consolidado")renderConsol();if(v==="clientes")renderClientes();if(v==="datos")renderDatos();
   try{localStorage.setItem("pa_view",v)}catch(e){}}
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.v)));
 function renderBanners(){
@@ -2542,7 +2627,7 @@ function renderBanners(){
   const verCon=S.admin||S.tecnico;$("#con").hidden=!verCon;$("#openCon").hidden=!verCon;
   $("#logout").hidden=!S.db;$("#mPass").hidden=!S.db||S.maestra||!(S.ver>=6);
 }
-function renderAll(){renderKpis();renderList();if(S.view==="consolidado")renderConsol();if(S.view==="clientes")renderClientes();if(S.view==="ubicaciones")renderUb();if(S.view==="ruteo")renderRuteo();if(S.ed)updEdTotals();else renderEditor()}
+function renderAll(){renderKpis();renderList();if(S.view==="consolidado")renderConsol();if(S.view==="stock")renderStock();if(S.view==="clientes")renderClientes();if(S.view==="ubicaciones")renderUb();if(S.view==="ruteo")renderRuteo();if(S.ed)updEdTotals();else renderEditor()}
 
 $("#dDate").addEventListener("change",e=>{if(e.target.value)setFecha(e.target.value)});
 $("#dPrev").addEventListener("click",()=>{const d=fromIso(S.fecha);d.setDate(d.getDate()-1);setFecha(iso(d))});
