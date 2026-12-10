@@ -14,7 +14,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 /* Estilo Grupo CTS (igual al CRM): Nunito, verde #026937 + amarillo #F6C65B.
-   Layout: banda de marca arriba; barra fija con fecha, totales y pestañas; en Pedidos, editor al lado de la lista (se apilan <1100px). */
+   Layout: banda de marca arriba; barra fija con fecha, totales y pestañas; en Pedidos, editor al lado de la lista (se apilan <1280px). */
 :root{
   --verde:#026937; --verde-osc:#01441f; --verde-claro:#4a9b6e; --amarillo:#F6C65B; --amarillo-osc:#d4a23e;
   --bg:#f7f8f7; --surface:#ffffff; --surface-2:#f0f4f1; --fg:#1a1a1a; --muted:#5a5a5a; --line:#e5e5e5;
@@ -68,7 +68,7 @@ main{padding-block:16px 60px}
 .banner.warn{background:var(--danger-soft);color:var(--danger)}
 .banner.info{background:var(--accent-soft);color:var(--accent-ink)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
-@media (min-width:1100px){.grid{grid-template-columns:minmax(560px,5fr) minmax(0,6fr)}}
+@media (min-width:1280px){.grid{grid-template-columns:minmax(560px,5fr) minmax(0,6fr)}}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;min-width:0;box-shadow:0 1px 3px var(--shadow)}
 .ph{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line)}
 .ph h2{margin:0;font-weight:800;font-size:15px;color:var(--accent-ink);display:flex;align-items:center;gap:9px}
@@ -179,6 +179,12 @@ tbody tr.anul td:nth-child(2){text-decoration:line-through}
 .it b{color:var(--accent-ink)}
 .who{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
 .who img{width:18px;height:18px;border-radius:50%}
+#list td.estc{width:128px;padding-left:6px;padding-right:6px}
+#list .estl{display:flex;align-items:center;gap:6px;justify-content:space-between;margin-bottom:4px}
+#list .btn.cpy{padding:4px 6px;line-height:0}
+#list .who{font-size:11.5px;gap:4px;max-width:128px}
+#list .who span:first-of-type{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#list .who span+span{flex:none}
 .lt{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mios{padding-top:0;font-size:13px;gap:4px}.mios b{color:var(--verde-claro)}
 .lt input[type=search]{flex:1;min-width:140px;border:1.5px solid var(--line);border-radius:var(--r);padding:7px 10px;background:var(--surface)}
@@ -1125,6 +1131,7 @@ function provFormHtml(){const f=S.provForm||{};
 
 /* ---------- list ---------- */
 function resolveNames(){}
+const COPY_ICON=`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 function itemsHtml(s){return `<div class="its">${s.lines.map(l=>`<span class="it" title="${esc(l.p.nombre)} · ID ${esc(PA(l.p))}"><b>${esc(CO(l.p))}</b> ${esc(nf1.format(l.q))}${l.p.unidad==="kg"?" kg":""}</span>`).join("")}</div>`}
 /* Filtros de la lista del día: vendedor, responsable y grupo del cliente (Gere, 12/11: el destino lo marca quién lo da de alta o el responsable).
    Lo que queda a la vista es lo que usan "Ruteo" y "Copiar resumen". */
@@ -1163,10 +1170,9 @@ function renderList(){
       <td>${itemsHtml(s)}</td>
       <td class="n"><b>${esc(nf1.format(s.cajas))}</b></td>
       <td class="n">${esc(money(s.imp))}</td>
-      <td>${est}<div class="who" style="margin-top:4px" title="Tomó el pedido">${nT&&nT.a?`<img src="${esc(nT.a)}" alt="">`:""}<span>${esc(nT?nT.n:"…")}${o.creado?" · "+esc(hhmm(o.creado).slice(6)):""}</span></div>${lastE?`<div class="who edit" title="${esc(lg.length>1?(lg.length-1)+" modificaciones":"Modificado")}">${nE&&nE.a?`<img src="${esc(nE.a)}" alt="">`:""}<span>${esc(nE?nE.n:"…")} · ${esc(hhmm(lastE.t).slice(6))}</span></div>`:""}</td>
-      <td class="n"><button class="btn sm" data-copy="${esc(o.k)}" title="Copiar para WhatsApp">Copiar</button></td></tr>`}).join("");
-  $("#list").innerHTML=`<thead><tr><th class="n">#</th><th>Cliente</th><th>Productos</th><th class="n">CAJ</th><th class="n">Importe</th><th>Estado</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="7" class="muted">Sin coincidencias.</td></tr>`}</tbody>
-    <tfoot><tr><td></td><td>${os.filter(o=>!o.anulado).length} pedidos</td><td></td><td class="n">${esc(nf1.format(tc))}</td><td class="n">${esc(money(ti))}</td><td colspan="2"></td></tr></tfoot>`;
+      <td class="estc"><div class="estl">${est}<button class="btn sm cpy" data-copy="${esc(o.k)}" title="Copiar para WhatsApp" aria-label="Copiar para WhatsApp">${COPY_ICON}</button></div><div class="who" title="Tomó el pedido: ${esc(nT?nT.n:"")}">${nT&&nT.a?`<img src="${esc(nT.a)}" alt="">`:""}<span>${esc(nT?nT.n:"…")}</span><span>${o.creado?esc(hhmm(o.creado).slice(6)):""}</span></div>${lastE?`<div class="who edit" title="${esc((lg.length>1?(lg.length-1)+" modificaciones":"Modificado")+": "+(nE?nE.n:""))}">${nE&&nE.a?`<img src="${esc(nE.a)}" alt="">`:""}<span>${esc(nE?nE.n:"…")}</span><span>${esc(hhmm(lastE.t).slice(6))}</span></div>`:""}</td></tr>`}).join("");
+  $("#list").innerHTML=`<thead><tr><th class="n">#</th><th>Cliente</th><th>Productos</th><th class="n">CAJ</th><th class="n">Importe</th><th>Estado</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="muted">Sin coincidencias.</td></tr>`}</tbody>
+    <tfoot><tr><td></td><td>${os.filter(o=>!o.anulado).length} pedidos</td><td></td><td class="n">${esc(nf1.format(tc))}</td><td class="n">${esc(money(ti))}</td><td></td></tr></tfoot>`;
   resolveNames(ids);
 }
 $("#list").addEventListener("click",e=>{
@@ -1177,7 +1183,7 @@ $("#list").addEventListener("keydown",e=>{if(e.key==="Enter"){const tr=e.target.
 function openFromList(k){
   const o=S.dia.pedidos[k];if(!o)return;if(S.ed&&S.ed.dirty&&S.ed.key!==k&&!confirmDiscard())return;
   const c=S.cliById.get(String(o.cli))||{id:String(o.cli),nom:o.nom,dir:o.dir,ciu:o.ciu};openEditor(c,false,o.suc);
-  if(window.innerWidth<1100)$("#editor").scrollIntoView({behavior:"smooth",block:"start"});
+  if(window.innerWidth<1280)$("#editor").scrollIntoView({behavior:"smooth",block:"start"});
 }
 $("#listQ").addEventListener("input",e=>{S.listQ=e.target.value;renderList()});
 $("#pfBar").addEventListener("click",e=>{

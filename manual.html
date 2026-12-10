@@ -40,7 +40,7 @@ th{font-weight:800}
 </style>
 </head>
 <body>
-<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 02/12/2026</p></div></header>
+<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 10/12/2026</p></div></header>
 <div class="wrap">
 <nav>
   <b>Contenido</b>
@@ -124,7 +124,7 @@ th{font-weight:800}
 
 <section id="lista">
 <h2>3. Pedidos del día</h2>
-<p>Debajo del editor está la lista de pedidos de la fecha: número, cliente, productos con su código, CAJ, importe, estado, quién lo tomó y quién lo modificó por última vez. Tocá una fila para abrir el pedido.</p>
+<p>Debajo del editor está la lista de pedidos de la fecha: número, cliente, productos con su código, CAJ, importe y, en la última columna, el estado con el botón para copiar el pedido para WhatsApp y, debajo, quién lo tomó y quién lo modificó por última vez (si el nombre es largo se corta: pasá el mouse para verlo entero). Tocá una fila para abrir el pedido. En pantallas de menos de 1280 px de ancho la lista va debajo del editor.</p>
 <h3>Filtros</h3>
 <ul>
   <li><b>Vendedor, Responsable y Grupo</b> (los del cliente en PEDIDOS BD), con selección múltiple. <b>Quitar filtros</b> los limpia.</li>
@@ -373,6 +373,7 @@ th{font-weight:800}
 <section id="cambios">
 <h2>12. Historial de cambios</h2>
 <ul class="cambios">
+  <li><span class="fecha">10/12/2026</span> · Lista del día más compacta: estado, botón copiar (ícono) y quién tomó o modificó el pedido van en una sola columna, así ya no aparece la barra horizontal. En pantallas de menos de 1280 px de ancho la lista va debajo del editor.</li>
   <li><span class="fecha">02/12/2026</span> · Pestaña <b>Stock</b>: stock de cada depósito (hoja STOCK de PEDIDOS BD) + ingreso de madrugada cargado a mano − pedidos del día = disponible, en vivo. Requiere Code.gs versión 14.</li>
   <li><span class="fecha">01/12/2026</span> · Rol <b>Solo lectura</b> para usuarios que solo tienen que ver la información. El rol de cada usuario se puede cambiar desde la tabla de Usuarios. Requiere Code.gs versión 13.</li>
   <li><span class="fecha">30/11/2026</span> · Consolidado <b>por origen</b> (Escobar, Hurlingham, COTO): tarjetas, columnas por producto, hoja "Por origen" en el Excel. Selector <b>Sale de</b> en el pedido y reglas por Grupo y Responsable en Datos. Elegir el origen a mano requiere Code.gs versión 12; el automático funciona igual.</li>
