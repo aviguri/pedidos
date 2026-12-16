@@ -40,7 +40,7 @@ th{font-weight:800}
 </style>
 </head>
 <body>
-<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 10/12/2026</p></div></header>
+<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 16/12/2026</p></div></header>
 <div class="wrap">
 <nav>
   <b>Contenido</b>
@@ -200,7 +200,7 @@ th{font-weight:800}
   <li><b>Respetar las zonas:</b> cada localidad sale del depósito que le corresponde.</li>
   <li><b>El menor tiempo de manejo total</b> entre todos los camiones (o los menores km, si así está configurado).</li>
 </ol>
-<p>Los tiempos y distancias son por calle, de un servicio de mapas gratuito (OSRM). Si no responde, se estiman en línea recta y la app lo avisa.</p>
+<p>Los tiempos y distancias son por calle y sin tránsito, de un servicio de mapas gratuito (OSRM). Son los mismos que se ven en las tarjetas y en el resumen ("km por calle"). Si el servicio no responde, se calculan en línea recta y se marcan <b>"~ aprox."</b>.</p>
 <h3>Horarios y ventanas de entrega</h3>
 <ul>
   <li>Cada parada muestra la <b>hora estimada de llegada</b>. Cada camión muestra a qué hora sale y a qué hora vuelve.</li>
@@ -215,11 +215,11 @@ th{font-weight:800}
 <h3>Tarjeta de cada camión</h3>
 <ul>
   <li>Barra de kg contra capacidad: verde, amarillo si está dentro de la tolerancia, rojo si la pasa.</li>
-  <li>Paradas, CAJ, importe, km, hora de salida y de vuelta.</li>
+  <li>Paradas, CAJ, importe, km por calle y minutos de manejo, hora de salida y de vuelta.</li>
   <li>Cada parada: llegada estimada, ventana, avisos ("llega tarde", "espera 35 min", "fuera de zona", "aprox."), observaciones.</li>
   <li><b>↑ ↓</b> cambia el orden; el desplegable mueve la parada a otro camión; 📍 corrige el punto en el mapa.</li>
   <li><b>Optimizar orden</b> reordena solo ese camión.</li>
-  <li><b>Km por calles</b> calcula el recorrido real con Google y lo dibuja en el mapa.</li>
+  <li><b>Trazar recorridos en el mapa</b> (arriba, para todos los camiones) dibuja el recorrido de Google sobre las calles. No hace falta para armar: los km ya son por calle.</li>
   <li><b>📱 Link para el chofer</b> (ver abajo), <b>PDF de carga</b>, <b>Copiar hoja de ruta</b> y <b>Copiar hoja de carga</b>. Para la navegación con Google Maps se usa el link del chofer, que lleva a cada cliente.</li>
   <li><b>Ocultar paradas</b> contrae la tarjeta.</li>
 </ul>
@@ -325,6 +325,7 @@ th{font-weight:800}
 <p>Lista de clientes que tienen algo en VENTANA_HORARIO que no respeta el formato <code>09:30&gt;&gt;11:00</code> (por ejemplo formas de pago). El ruteo los toma sin horario. <b>Copiar lista</b> la pasa a Excel para corregirla en el sistema.</p>
 <h3>Productos</h3>
 <p>Catálogo editable: código corto, ID de artículo, nombre, tipo, unidad (CAJ o kg), peso por caja, paso del +/−, precio de lista, activo y "siempre visible". También los CAJ por pallet.</p>
+<p>Mientras hay cambios sin guardar aparece <b>Cambios sin guardar</b>: la actualización automática no los pisa aunque otra persona guarde algo. <b>Descartar</b> vuelve a lo guardado. Si mientras tanto entró un producto nuevo (por ejemplo al subir PEDIDOS BD en otra computadora), al guardar se conserva al final de la lista.</p>
 <div class="tip"><b>Peso por caja:</b> pollo entero, caja o cajón 20 kg; rebozados y elaborados 5 kg; el trozado va por sus kg.</div>
 <h3>Origen de la mercadería</h3>
 <p>Dos tablas, una con los <b>Grupos</b> y otra con los <b>Responsables</b> de los clientes (con cuántos clientes tiene cada uno), y para cada uno de dónde sale: Escobar, Hurlingham, COTO o "—" (sin regla). Primero se mira el grupo y, si no tiene regla, el responsable. Se cambian y se toca <b>Guardar</b>; <b>Volver a las iniciales</b> carga las reglas de partida (grupos Eviscerados Escobar/Arrecifes y Depo Escobar/Arrecifes → Escobar; Hurlingham → Hurlingham; Oficina Leloir y Oficina Giles → COTO).</p>
@@ -344,7 +345,7 @@ th{font-weight:800}
 <h2>10. Administración</h2>
 <ul>
   <li><b>Dónde están los datos:</b> en una planilla de Google privada. La página se conecta con un puente de Apps Script (<code>Code.gs</code>).</li>
-  <li><b>Actualizar Code.gs:</b> en la planilla, Extensiones › Apps Script, reemplazar todo el contenido, guardar y hacer <b>Implementar › Administrar implementaciones › lápiz › Nueva versión › Implementar</b>. La dirección no cambia. Versión actual: <b>14</b> (la 8 agregó los links para el chofer y la hoja <code>Repartos</code>; la 9, el aviso de cambios cruzados en rutas y pedidos y lecturas más rápidas; la 10, el horario de recepción de las sucursales, columna <code>ventana</code> de la hoja Sucursales; la 11, el tilde Sin precio, columna <code>sinPrecio</code> de la hoja Pedidos; la 12, el origen elegido a mano, columna <code>origen</code> de la hoja Pedidos; la 13, el rol Solo lectura; la 14, el stock y el ingreso de madrugada, hojas <code>Stock</code> e <code>Ingresos</code>).</li>
+  <li><b>Actualizar Code.gs:</b> en la planilla, Extensiones › Apps Script, reemplazar todo el contenido, guardar y hacer <b>Implementar › Administrar implementaciones › lápiz › Nueva versión › Implementar</b>. La dirección no cambia. Versión actual: <b>15</b> (la 8 agregó los links para el chofer y la hoja <code>Repartos</code>; la 9, el aviso de cambios cruzados en rutas y pedidos y lecturas más rápidas; la 10, el horario de recepción de las sucursales, columna <code>ventana</code> de la hoja Sucursales; la 11, el tilde Sin precio, columna <code>sinPrecio</code> de la hoja Pedidos; la 12, el origen elegido a mano, columna <code>origen</code> de la hoja Pedidos; la 13, el rol Solo lectura; la 14, el stock y el ingreso de madrugada, hojas <code>Stock</code> e <code>Ingresos</code>; la 15, lecturas por fecha en Rutas, Repartos e Ingresos para que no se ponga lenta con los meses). Si la planilla tiene una versión anterior a la 14, la app muestra un aviso arriba.</li>
   <li><b>Pruebas automáticas:</b> antes de cada publicación se corre un conjunto de pruebas que usa datos inventados y no toca la planilla.</li>
   <li><b>Conexión:</b> solo la ven los administradores. Desde la pantalla de ingreso, "Acceso técnico (administrador)" permite entrar con la clave maestra en caso de emergencia.</li>
   <li><b>Renovar la clave maestra:</b> en Apps Script, elegir la función <code>renovarClave</code> arriba y tocar <b>Ejecutar</b>. La clave nueva aparece en el <b>Registro de ejecución</b>; la anterior deja de andar en el acto. No hace falta nueva implementación y no afecta a los usuarios con contraseña ni a los links del chofer. Guardarla en un lugar seguro y no compartirla por chat ni WhatsApp.</li>
@@ -360,7 +361,7 @@ th{font-weight:800}
   <tr><td>No veo un pedido que cargó otra persona</td><td>Esperá unos segundos o tocá Actualizar. Revisá la fecha y los filtros.</td></tr>
   <tr><td>"Otra persona modificó este pedido"</td><td>Revisá lo que guardó y tocá Guardar otra vez si querés dejar el tuyo.</td></tr>
   <tr><td>Un cliente no aparece en el Ruteo</td><td>Puede estar sin ubicación (aviso rojo), ser del interior o haber quedado fuera del filtro.</td></tr>
-  <tr><td>Los km dicen "estimados (línea recta)"</td><td>El servicio de mapas no respondió. Probá Armar de nuevo en un rato.</td></tr>
+  <tr><td>Los km dicen "~ aprox. (línea recta)"</td><td>El servicio de mapas no respondió. Probá Armar de nuevo en un rato.</td></tr>
   <tr><td>Un cliente con horario no lo respeta</td><td>Revisá que su ventana esté en formato 09:30&gt;&gt;11:00 (Datos › Ventanas horarias a corregir).</td></tr>
   <tr><td>Un camión vuelve después de su hora límite</td><td>Armá de nuevo, pasá clientes a otro camión, agregá un flete o mové pedidos a otro día.</td></tr>
   <tr><td>Las horas estimadas no coinciden con la realidad</td><td>Ajustá el factor de tránsito o los minutos por cliente en Depósitos y camiones.</td></tr>
@@ -373,6 +374,7 @@ th{font-weight:800}
 <section id="cambios">
 <h2>12. Historial de cambios</h2>
 <ul class="cambios">
+  <li><span class="fecha">16/12/2026</span> · Revisión general. <b>Ruteo:</b> los km de tarjetas y resumen dicen "por calle" (ya lo eran; antes decían "estimados") y el resumen muestra los minutos de manejo; "Km por calles" pasó a <b>Trazar recorridos en el mapa</b>, un solo botón arriba. <b>Productos:</b> los cambios sin guardar del catálogo ya no se pierden si otra persona guarda algo, con aviso y botón Descartar. <b>Planilla:</b> Code.gs versión 15 lee rutas, links del chofer e ingresos solo de la fecha pedida (antes leía todo el historial en cada actualización). Se sacó código de versiones viejas (avisos por versión, link personal, prototipo de Ruteo).</li>
   <li><span class="fecha">10/12/2026</span> · Lista del día más compacta: estado, botón copiar (ícono) y quién tomó o modificó el pedido van en una sola columna, así ya no aparece la barra horizontal. En pantallas de menos de 1280 px de ancho la lista va debajo del editor.</li>
   <li><span class="fecha">02/12/2026</span> · Pestaña <b>Stock</b>: stock de cada depósito (hoja STOCK de PEDIDOS BD) + ingreso de madrugada cargado a mano − pedidos del día = disponible, en vivo. Requiere Code.gs versión 14.</li>
   <li><span class="fecha">01/12/2026</span> · Rol <b>Solo lectura</b> para usuarios que solo tienen que ver la información. El rol de cada usuario se puede cambiar desde la tabla de Usuarios. Requiere Code.gs versión 13.</li>

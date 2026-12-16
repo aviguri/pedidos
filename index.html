@@ -504,6 +504,7 @@ body.mapfull{overflow:hidden}
     <div class="panel" style="margin-top:18px">
       <div class="ph"><h2>Productos</h2><span class="sp"></span>
         <label class="tgl">CAJ por pallet <input class="inp" id="palletIn" style="width:70px" inputmode="numeric"></label>
+        <span id="catDirty" class="note" style="color:var(--warn,#b7791f);font-weight:700" hidden>Cambios sin guardar <button class="btn sm" id="catDescartar">Descartar</button></span>
         <button class="btn sm" id="addProd">Agregar producto</button><button class="btn sm pri" id="saveCat">Guardar cambios</button></div>
       <div class="tblwrap"><table class="cat" id="catTbl"></table></div>
       <div class="pb note"><b>Código</b>: nombre corto que se ve en la carga de pedidos, la lista y el consolidado; si lo dejás vacío se usa el ID artículo. Unidad <b>kg</b>: la cantidad se toma en kilos y se convierte a CAJ con el peso por caja. El <b>peso por caja</b> también se usa en el Ruteo para calcular los kg de cada camión. El precio es por la unidad de venta. El precio de lista se usa cuando el cliente no tiene una compra anterior del producto.</div>
@@ -589,7 +590,7 @@ const S={
   dia:{pedidos:{}}, productos:[], palletCajas:50,
   clientes:[], cliById:new Map(), precios:{}, saldos:{}, info:{}, maestroAct:{},
   db:null, uid:null, canWrite:true, online:false, v:{}, busy:false,
-  hist:{}, ed:null, view:"pedidos", showAnul:false, listQ:"", names:{}
+  hist:{}, ed:null, view:"pedidos", showAnul:false, listQ:""
 };
 /* ---------- conexión con la planilla (puente Apps Script) ---------- */
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -598,14 +599,7 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}ca
 const APP_URL="https://script.google.com/macros/s/AKfycbwCWHtCZkj1Wqdk6oHxp831mWu6SvHEOHBcn-NGKCvdhIC0o5k1gh9tBSqGe4TkLeqXWg/exec";
 const Con=Object.assign({url:"",k:"",yo:""},lsGet("rt_con",{}));
 if(!Con.url)Con.url=APP_URL;
-// Link personal: …/pedidos/#u=<id de la implementación>&k=<clave>. Se guarda en este navegador y se borra de la barra de direcciones.
-(function(){const h=new URLSearchParams(location.hash.slice(1));const u=h.get("u"),k=h.get("k");if(!u||!k)return;
-  const url="https://script.google.com/macros/s/"+u+"/exec";if(url!==Con.url){try{localStorage.removeItem("pa_cache")}catch(e){}}
-  Object.assign(Con,{url,k,yo:""});lsSet("rt_con",Con);history.replaceState(null,"",location.pathname+location.search)})();
-// Si la app ya estaba abierta y se abre un link personal en la misma pestaña, el navegador no recarga: se fuerza.
-addEventListener("hashchange",()=>{if(/[#&]k=/.test(location.hash))location.reload()});
 S.admin=false;
-// Pregunta a la planilla quién es el dueño de la clave. Con link personal, el nombre lo da la planilla.
 /* Ingreso con usuario y contraseña: la planilla devuelve un token de sesión que queda en este navegador hasta "Salir". */
 function mostrarLogin(msg){$("#login").hidden=false;$("#lgOut").textContent=msg||"";setTimeout(()=>$("#lgUsr").focus(),50)}
 $("#loginForm").addEventListener("submit",async e=>{e.preventDefault();
@@ -646,10 +640,7 @@ async function call(a,p){
     if(j.codigo==="sesion"&&!S.tecnico){Con.k="";lsSet("rt_con",Con);S.db=null;renderBanners();mostrarLogin(j.error)}
     throw e}return j;
 }
-// Pedidos cargados en el artifact: los autores quedaron con su ID de claude.ai.
-const LEGACY={"u_KTdfQdoAF4n7AZwEolul6g":"Gere","u_vwb0H4p0caiCJFNm48U6SQ":"Cami"};
 function saveFile(filename,data){const blob=new Blob([data],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
-let unsubDay=null;
 
 function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,2600)}
 async function copyText(txt,okMsg){
@@ -714,8 +705,7 @@ async function saveSucursal(){
   const vA=String(f.vA||"").trim(),vB=String(f.vB||"").trim();let ventana="";
   if(vA||vB){if(!vA||!vB){toast("Completá las dos horas de recepción, o dejá las dos vacías");return}
     ventana=`${vA}>>${vB}`;if(!parseVentana(ventana)){toast("La hora hasta tiene que ser posterior a la hora desde");return}}
-  if(ventana&&S.ver&&S.ver<10){toast("Para guardar el horario de la sucursal hay que actualizar Code.gs a la versión 10");return}
-  const prev=f.n?(S.suc.get(ed.cli.id)||[]).find(s=>s.n===f.n):null;
+ const prev=f.n?(S.suc.get(ed.cli.id)||[]).find(s=>s.n===f.n):null;
   try{const j=await call("guardarSucursal",{sucursal:{cli:ed.cli.id,n:f.n||0,nombre:f.nombre,direccion:f.dir,ciudad:f.ciu,telefono:f.tel,obs:f.obs,activa:f.activa!==false,ventana}});
     const s=j.sucursal;const arr=(S.suc.get(ed.cli.id)||[]).filter(x=>x.n!==s.n);arr.push(s);S.suc.set(ed.cli.id,arr);for(const c of S.clientes)c._k=null;
     S.sucForm=null;toast(`Sucursal guardada · ${s.nombre}`);
@@ -997,7 +987,7 @@ document.addEventListener("keydown",e=>{
 });
 
 const hhmm=t=>{const d=new Date(t);return pad(d.getDate())+"/"+pad(d.getMonth()+1)+" "+pad(d.getHours())+":"+pad(d.getMinutes())};
-const nameOf=u=>u?(LEGACY[u]||u):"Alguien";
+const nameOf=u=>u||"Alguien";
 function diffOrder(b,o){
   const out=[];const bi=(b&&b.items)||{},ni=o.items||{};const keys=new Set([...Object.keys(bi),...Object.keys(ni)]);
   for(const k of keys){const p=prodById(k)||{id:k,unidad:"caja"};const a=bi[k]||{q:0,pr:0},n=ni[k]||{q:0,pr:0};const u=p.unidad==="kg"?" kg":"";
@@ -1016,9 +1006,7 @@ async function saveOrder(){
   if(!S.canWrite){toast("Tenés acceso de solo lectura");return}
   const s=edTotals();
   if(!s.lines.length){toast("Cargá al menos un producto con cantidad");return}
-  if(ed.sinPrecio&&S.ver&&S.ver<11){toast("Para guardar \"Sin precio\" hay que actualizar Code.gs a la versión 11");return}
-  if(ed.origen&&S.ver&&S.ver<12){toast("Para elegir a mano de dónde sale un pedido hay que actualizar Code.gs a la versión 12 (el automático funciona igual)");return}
-  const items={};for(const k in ed.items){const it=ed.items[k];if(it.q>0||(ed.base&&ed.base.items&&ed.base.items[k]))items[k]={q:it.q||0,pr:it.pr||0}}
+ const items={};for(const k in ed.items){const it=ed.items[k];if(it.q>0||(ed.base&&ed.base.items&&ed.base.items[k]))items[k]={q:it.q||0,pr:it.pr||0}}
   const b=ed.base||{};
   const o={cli:ed.cli.id,nom:ed.cli.nom,suc:ed.lg.n,sucNom:ed.lg.sucNom,dir:ed.lg.dir||"",ciu:ed.lg.ciu||"",items,obs:(ed.obs||"").trim(),estado:ed.estado||"pendiente",sinPrecio:!!ed.sinPrecio,origen:ed.origen||"",anulado:false,
     por:(b.por&&!b.anulado)?b.por:(S.uid||null),creado:(b.creado&&!b.anulado)?b.creado:Date.now(),editPor:S.uid||null,editado:Date.now()};
@@ -1130,7 +1118,6 @@ function provFormHtml(){const f=S.provForm||{};
     <div class="clrow" style="margin-top:8px"><span style="flex:1"></span><button type="button" class="btn sm" id="provNo">Cancelar</button><button type="button" class="btn sm pri" id="provOk">${f.id?"Guardar":"Crear y tomar pedido"}</button></div></div>`}
 
 /* ---------- list ---------- */
-function resolveNames(){}
 const COPY_ICON=`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 function itemsHtml(s){return `<div class="its">${s.lines.map(l=>`<span class="it" title="${esc(l.p.nombre)} · ID ${esc(PA(l.p))}"><b>${esc(CO(l.p))}</b> ${esc(nf1.format(l.q))}${l.p.unidad==="kg"?" kg":""}</span>`).join("")}</div>`}
 /* Filtros de la lista del día: vendedor, responsable y grupo del cliente (Gere, 12/11: el destino lo marca quién lo da de alta o el responsable).
@@ -1173,7 +1160,6 @@ function renderList(){
       <td class="estc"><div class="estl">${est}<button class="btn sm cpy" data-copy="${esc(o.k)}" title="Copiar para WhatsApp" aria-label="Copiar para WhatsApp">${COPY_ICON}</button></div><div class="who" title="Tomó el pedido: ${esc(nT?nT.n:"")}">${nT&&nT.a?`<img src="${esc(nT.a)}" alt="">`:""}<span>${esc(nT?nT.n:"…")}</span><span>${o.creado?esc(hhmm(o.creado).slice(6)):""}</span></div>${lastE?`<div class="who edit" title="${esc((lg.length>1?(lg.length-1)+" modificaciones":"Modificado")+": "+(nE?nE.n:""))}">${nE&&nE.a?`<img src="${esc(nE.a)}" alt="">`:""}<span>${esc(nE?nE.n:"…")}</span><span>${esc(hhmm(lastE.t).slice(6))}</span></div>`:""}</td></tr>`}).join("");
   $("#list").innerHTML=`<thead><tr><th class="n">#</th><th>Cliente</th><th>Productos</th><th class="n">CAJ</th><th class="n">Importe</th><th>Estado</th></tr></thead><tbody>${rows||`<tr><td colspan="6" class="muted">Sin coincidencias.</td></tr>`}</tbody>
     <tfoot><tr><td></td><td>${os.filter(o=>!o.anulado).length} pedidos</td><td></td><td class="n">${esc(nf1.format(tc))}</td><td class="n">${esc(money(ti))}</td><td></td></tr></tfoot>`;
-  resolveNames(ids);
 }
 $("#list").addEventListener("click",e=>{
   const cb=e.target.closest("[data-copy]");if(cb){e.stopPropagation();const o=S.dia.pedidos[cb.dataset.copy];copyText(orderText(o),"Pedido copiado para WhatsApp");return}
@@ -1326,11 +1312,10 @@ function renderStock(){
   if(!$("#stTbl"))return;if($("#stTbl").contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;   // no pisar lo que se está escribiendo
   const M=stockModelo();const sel=$("#stDep");
   sel.innerHTML=`<option value="">Todos los depósitos</option>`+M.deps.map(d=>`<option value="${esc(d.id)}">${esc(d.nombre)}</option>`).join("");sel.value=M.deps.some(d=>d.id===STF.dep)?STF.dep:"";$("#stTodos").checked=!!STF.todos;
-  const ds=M.deps.filter(d=>!sel.value||d.id===sel.value);const puede=!S.lectura&&!(S.ver&&S.ver<14);
+  const ds=M.deps.filter(d=>!sel.value||d.id===sel.value);const puede=!S.lectura;
   const act=S.stockAct?new Date(S.stockAct).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   const tops=[`<div class="note">Entrega del <b>${esc(dLong(S.fecha))}</b>. ${act?`Stock del sistema subido el ${esc(act)} (hoja ${esc(S.stockOrigen||"STOCK")} de PEDIDOS BD).`:"Todavía no se subió el stock: agregá la hoja STOCK a PEDIDOS BD y subilo en Datos."} Los pedidos se descuentan del depósito del que salen (camión del ruteo, Sale de o reglas, como en el Consolidado).</div>`];
-  if(S.ver&&S.ver<14)tops.push(`<div class="banner warn" style="margin-top:8px">Para guardar el stock y el ingreso de la madrugada hay que actualizar Code.gs a la versión 14.</div>`);
-  if(M.fuera.length)tops.push(`<div class="note" style="margin-top:6px">No se descuentan de ningún depósito: ${M.fuera.map(g=>`<b>${esc(g.nom)}</b> ${g.os.length} pedido${g.os.length===1?"":"s"} (${esc(nf1.format(g.caj))} CAJ)`).join(" · ")}.</div>`);
+ if(M.fuera.length)tops.push(`<div class="note" style="margin-top:6px">No se descuentan de ningún depósito: ${M.fuera.map(g=>`<b>${esc(g.nom)}</b> ${g.os.length} pedido${g.os.length===1?"":"s"} (${esc(nf1.format(g.caj))} CAJ)`).join(" · ")}.</div>`);
   $("#stTop").innerHTML=tops.join("");
   const un=p=>p.unidad==="kg"?" kg":"";const fmt=(v,p)=>v==null?"—":esc(nf1.format(v))+un(p);
   const rows=M.cat.filter(r=>STF.todos||ds.some(d=>{const c=r.dep[d.id];return c&&((c.st||0)!==0||c.ing||c.ped)}));
@@ -1382,7 +1367,7 @@ function renderVentanas(){
   const con=S.clientesSis.filter(c=>c.vent),mal=con.filter(c=>!parseVentana(c.vent));S.ventMal=mal;
   $("#ventCnt").textContent=mal.length;
   $("#ventInfo").innerHTML=con.length?`<b>${nf0.format(con.length-mal.length)}</b> clientes con ventana horaria válida. Estos <b>${nf0.format(mal.length)}</b> tienen otro contenido en VENTANA_HORARIO (PEDIDOS BD) y el ruteo los toma <b>sin horario</b>. El formato es <b>09:30&gt;&gt;11:00</b>.`
-    :`Todavía no hay ventanas horarias. Se cargan con la columna VENTANA_HORARIO de PEDIDOS BD (formato 09:30&gt;&gt;11:00).${S.ver&&S.ver<7?" Requiere Code.gs versión 7.":""}`;
+    :`Todavía no hay ventanas horarias. Se cargan con la columna VENTANA_HORARIO de PEDIDOS BD (formato 09:30&gt;&gt;11:00).`;
   $("#ventTbl").innerHTML=mal.length?`<thead><tr><th>ID</th><th>Cliente</th><th>Ciudad</th><th>VENTANA_HORARIO</th></tr></thead><tbody>${mal.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.nom)}</td><td>${esc(c.ciu)}</td><td>${esc(c.vent)}</td></tr>`).join("")}</tbody>`:"";
 }
 $("#ventCopy").addEventListener("click",()=>{const r=S.ventMal||[];if(!r.length){toast("No hay ventanas para corregir");return}copyText(tsv([["ID","Cliente","Ciudad","VENTANA_HORARIO"],...r.map(c=>[c.id,c.nom,c.ciu,c.vent])]),"Lista copiada: pegala en Excel")});
@@ -1425,8 +1410,7 @@ function mostrarAcceso(u,pass){const t=msgAcceso(u,pass);const box=$("#usrAcceso
   box.scrollIntoView({block:"nearest",behavior:"smooth"})}
 async function renderUsuarios(recargar){
   $("#usrPanel").hidden=!S.admin;if(!S.admin)return;
-  if(!(S.ver>=6)){$("#usrTbl").innerHTML=`<tbody><tr><td><div class="banner warn">Para usuarios con contraseña hay que actualizar Code.gs (versión 6) en Apps Script y hacer una nueva versión de la implementación.</div></td></tr></tbody>`;return}
-  if(recargar||!S.users){try{S.users=(await call("listarUsuarios")).usuarios}catch(e){$("#usrOut").textContent=e.message;return}}
+ if(recargar||!S.users){try{S.users=(await call("listarUsuarios")).usuarios}catch(e){$("#usrOut").textContent=e.message;return}}
   if($("#usrTbl").contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;
   const us=S.users.slice().sort((a,b)=>(b.activo-a.activo)||a.nombre.localeCompare(b.nombre));
   $("#usrCnt").textContent=us.filter(u=>u.activo).length;
@@ -1445,13 +1429,11 @@ $("#usrGen").addEventListener("click",()=>{$("#usrPass").value=genPass()});
 $("#usrAdd").addEventListener("click",async()=>{const nombre=$("#usrNom").value.trim(),usuario=$("#usrLog").value.trim(),pass=$("#usrPass").value;
   if(!nombre||!usuario||!pass){toast("Completá nombre, usuario y contraseña");return}if(pass.length<6){toast("La contraseña tiene que tener al menos 6 caracteres");return}
   if((S.users||[]).some(u=>u.nombre.toLowerCase()===nombre.toLowerCase())){toast("Ya existe un usuario con ese nombre");return}
-  if($("#usrRol").value==="lectura"&&S.ver&&S.ver<13){toast("Para usuarios de solo lectura hay que actualizar Code.gs a la versión 13");return}
-  const u=await guardarUsr({nombre,usuario,pass,rol:$("#usrRol").value});
+ const u=await guardarUsr({nombre,usuario,pass,rol:$("#usrRol").value});
   if(u){["#usrNom","#usrLog","#usrPass"].forEach(s=>$(s).value="");delete $("#usrLog").dataset.tocado;toast("Usuario creado");mostrarAcceso(u,pass)}});
 // Cambio de rol de un usuario existente (01/12). Guardar cierra sus sesiones solo si cambia la contraseña; el rol vale en menos de un minuto.
 $("#usrTbl").addEventListener("change",async e=>{const s=e.target.closest("[data-urol]");if(!s)return;const n=s.dataset.urol,u=(S.users||[]).find(x=>x.nombre===n);
-  if(s.value==="lectura"&&S.ver&&S.ver<13){toast("Para usuarios de solo lectura hay que actualizar Code.gs a la versión 13");s.value=u?u.rol||"usuario":"usuario";return}
-  if(u&&u.nombre===S.uid&&u.rol==="admin"&&s.value!=="admin"){toast("No podés sacarte el rol de administrador a vos mismo");s.value="admin";return}
+ if(u&&u.nombre===S.uid&&u.rol==="admin"&&s.value!=="admin"){toast("No podés sacarte el rol de administrador a vos mismo");s.value="admin";return}
   await guardarUsr({nombre:n,rol:s.value},`${n}: ${s.options[s.selectedIndex].text}`)});
 $("#usrTbl").addEventListener("click",e=>{const g=a=>e.target.closest(`[${a}]`);const find=n=>(S.users||[]).find(u=>u.nombre===n);let b;
   const inp=n=>document.querySelector(`[data-upass="${CSS.escape(n)}"]`);
@@ -1496,11 +1478,15 @@ $("#provTbl").addEventListener("click",async e=>{
 });
 $("#sucTbl").addEventListener("click",e=>{const b=e.target.closest("[data-sucopen]");if(!b)return;const c=S.cliById.get(b.dataset.sucopen);if(!c){toast("El cliente no está en la base");return}
   showView("pedidos");pickClient(c,+b.dataset.n)});
-let catDraft=null;
-function renderCat(){
-  catDraft=S.productos.map(p=>({...p})).sort((a,b)=>(a.orden||0)-(b.orden||0));
-  $("#palletIn").value=S.palletCajas;drawCat();
+// catDirty: hay cambios sin guardar en el catálogo; la sincronización no los pisa (16/12, como Depósitos y camiones).
+let catDraft=null,catDirty=false;
+function renderCat(forzar){
+  if(catDirty&&catDraft&&!forzar){catAviso();return}
+  catDirty=false;catDraft=S.productos.map(p=>({...p})).sort((a,b)=>(a.orden||0)-(b.orden||0));
+  $("#palletIn").value=S.palletCajas;drawCat();catAviso();
 }
+function catAviso(){const el=$("#catDirty");if(el)el.hidden=!catDirty}
+function catTocado(){if(!catDirty){catDirty=true;catAviso()}}
 function drawCat(){
   $("#catTbl").innerHTML=`<thead><tr><th title="Nombre corto que se ve en la carga, la lista y el consolidado">Código</th><th>ID artículo</th><th>Nombre (igual que en el sistema)</th><th>Tipo</th><th>Unidad</th><th class="n" title="Peso de una caja o cajón. En productos por kg, sirve para convertir a CAJ">Peso por caja (kg)</th><th class="n">Paso +/−</th><th class="n">Precio lista</th><th>Activo</th><th title="Se muestra siempre en la carga, aunque el cliente no lo haya comprado">Siempre visible</th><th>Orden</th></tr></thead><tbody>${catDraft.map((p,i)=>`<tr data-i="${i}">
    <td><input data-f="corto" value="${esc(p.corto||"")}" style="width:90px" placeholder="${esc(PA(p))}"></td><td><input data-f="art" value="${esc(p.art||"")}" style="width:80px" inputmode="numeric" placeholder="—"></td><td><input data-f="nombre" value="${esc(p.nombre)}" style="min-width:200px"></td>
@@ -1514,17 +1500,21 @@ function drawCat(){
    <td style="white-space:nowrap"><button class="btn sm" data-mv="-1" aria-label="Subir">↑</button> <button class="btn sm" data-mv="1" aria-label="Bajar">↓</button></td></tr>`).join("")}</tbody>`;
 }
 $("#catTbl").addEventListener("input",e=>{const tr=e.target.closest("tr[data-i]");if(!tr)return;const p=catDraft[+tr.dataset.i];const f=e.target.dataset.f;
-  if(f==="activo")p.activo=e.target.checked;else if(f==="fijo")p.fijo=e.target.checked;else if(["kgCaja","paso","lista"].includes(f))p[f]=parseNum(e.target.value);else p[f]=e.target.value});
-$("#catTbl").addEventListener("change",e=>{const f=e.target.dataset.f;if(f==="activo"||f==="fijo"){const tr=e.target.closest("tr");catDraft[+tr.dataset.i][f]=e.target.checked}});
-$("#catTbl").addEventListener("click",e=>{const b=e.target.closest("[data-mv]");if(!b)return;const i=+b.closest("tr").dataset.i;const j=i+ +b.dataset.mv;if(j<0||j>=catDraft.length)return;[catDraft[i],catDraft[j]]=[catDraft[j],catDraft[i]];drawCat()});
-$("#addProd").addEventListener("click",()=>{catDraft.push({id:"p"+Date.now().toString(36),nombre:"",corto:"",tipo:"",unidad:"caja",kgCaja:1,paso:10,lista:0,activo:true,fijo:true});drawCat();const ins=$("#catTbl").querySelectorAll('tr:last-child input');ins[0]&&ins[0].focus()});
+  if(f==="activo")p.activo=e.target.checked;else if(f==="fijo")p.fijo=e.target.checked;else if(["kgCaja","paso","lista"].includes(f))p[f]=parseNum(e.target.value);else p[f]=e.target.value;catTocado()});
+$("#catTbl").addEventListener("change",e=>{const f=e.target.dataset.f;if(f==="activo"||f==="fijo"){const tr=e.target.closest("tr");catDraft[+tr.dataset.i][f]=e.target.checked;catTocado()}});
+$("#catTbl").addEventListener("click",e=>{const b=e.target.closest("[data-mv]");if(!b)return;const i=+b.closest("tr").dataset.i;const j=i+ +b.dataset.mv;if(j<0||j>=catDraft.length)return;[catDraft[i],catDraft[j]]=[catDraft[j],catDraft[i]];catTocado();drawCat()});
+$("#palletIn").addEventListener("input",catTocado);
+$("#catDescartar").addEventListener("click",()=>{renderCat(true);toast("Cambios del catálogo descartados")});
+$("#addProd").addEventListener("click",()=>{catTocado();catDraft.push({id:"p"+Date.now().toString(36),nombre:"",corto:"",tipo:"",unidad:"caja",kgCaja:1,paso:10,lista:0,activo:true,fijo:true});drawCat();const ins=$("#catTbl").querySelectorAll('tr:last-child input');ins[0]&&ins[0].focus()});
 $("#saveCat").addEventListener("click",async()=>{
   if(catDraft.some(p=>!p.nombre.trim())){toast("Cada producto necesita nombre");return}
   {const seen=new Map();for(const p of catDraft){const c=String(p.corto||"").trim().toUpperCase();if(!c)continue;if(seen.has(c)){toast(`El código ${c} está repetido (${seen.get(c)} y ${p.nombre})`);return}seen.set(c,p.nombre)}}
-  const lista=catDraft.map((p,i)=>({id:p.id,nombre:p.nombre.trim(),corto:String(p.corto||"").trim().toUpperCase(),tipo:p.tipo||"",unidad:p.unidad,kgCaja:p.kgCaja>0?p.kgCaja:20,paso:p.paso||10,lista:p.lista||0,activo:p.activo!==false,fijo:!!p.fijo,orden:i,...(String(p.art||"").trim()?{art:String(p.art).trim()}:{}),...(p.auto?{auto:true}:{})}));
+  // Productos que entraron mientras se editaba (alta automática al subir PEDIDOS BD en otro equipo): se conservan al final.
+  const enDraft=new Set(catDraft.map(p=>p.id)),nuevos=S.productos.filter(p=>!enDraft.has(p.id)).sort((a,b)=>(a.orden||0)-(b.orden||0));
+  const lista=catDraft.concat(nuevos).map((p,i)=>({id:p.id,nombre:p.nombre.trim(),corto:String(p.corto||"").trim().toUpperCase(),tipo:p.tipo||"",unidad:p.unidad,kgCaja:p.kgCaja>0?p.kgCaja:20,paso:p.paso||10,lista:p.lista||0,activo:p.activo!==false,fijo:!!p.fijo,orden:i,...(String(p.art||"").trim()?{art:String(p.art).trim()}:{}),...(p.auto?{auto:true}:{})}));
   const pc=Math.max(1,parseNum($("#palletIn").value)||50);
   if(!S.db){toast("Falta conectar la planilla");return}
-  try{await call("guardarProductos",{lista,palletCajas:pc});S.productos=lista;S.palletCajas=pc;toast("Productos guardados");sync(true)}catch(e){toast("No se pudo guardar: "+e.message)}
+  try{await call("guardarProductos",{lista,palletCajas:pc});S.productos=lista;S.palletCajas=pc;renderCat(true);toast(nuevos.length?`Productos guardados (se sumaron ${nuevos.length} que entraron mientras editabas)`:"Productos guardados");sync(true)}catch(e){toast("No se pudo guardar: "+e.message)}
 });
 
 /* ---------- import ---------- */
@@ -1637,8 +1627,7 @@ async function readFile(file){
     const li=[];
     if(res.clientes){const nuevos=res.clientes.rows.filter(r=>!S.cliById.has(r[0])).length;li.push(`<li><b>Clientes</b> (hoja ${esc(res.clientes.hoja)}): ${nf0.format(res.clientes.rows.length)} filas · ${nf0.format(nuevos)} nuevos</li>`);
       if(res.clientes.conVentana){const con=res.clientes.rows.filter(r=>r[9]),ok=con.filter(r=>parseVentana(r[9])).length;
-        li.push(`<li><b>Ventana horaria:</b> ${nf0.format(ok)} clientes con horario${con.length>ok?` · ${nf0.format(con.length-ok)} con otro formato (se ignoran; los ves en Datos › Ventanas a corregir)`:""}</li>`);
-        if(S.ver&&S.ver<7)li.push(`<li style="color:var(--danger)"><b>Para guardar la ventana horaria hay que actualizar Code.gs a la versión 7.</b> El resto se importa igual.</li>`)}}
+        li.push(`<li><b>Ventana horaria:</b> ${nf0.format(ok)} clientes con horario${con.length>ok?` · ${nf0.format(con.length-ok)} con otro formato (se ignoran; los ves en Datos › Ventanas a corregir)`:""}</li>`);}}
     if(res.ventas){const mc=mergeCatalog(S.productos,res.ventas.arts);res.cat=mc;
       li.push(`<li><b>Últimos precios</b> (hoja ${esc(res.ventas.hoja)}): ${nf0.format(res.ventas.filas)} ventas → ${nf0.format(Object.keys(res.ventas.m).length)} combinaciones cliente × producto</li>`);
       li.push(`<li><b>Actividad de compras</b>: ${nf0.format(Object.keys(res.ventas.act).length)} clientes con compras entre el ${esc(dShort(res.ventas.desde))} y el ${esc(dShort(res.ventas.hasta))}</li>`);
@@ -1648,8 +1637,7 @@ async function readFile(file){
       if(mc.nuevos.length)li.push(`<li><b>${mc.nuevos.length} productos nuevos</b> se agregan al catálogo: ${mc.nuevos.map(p=>esc(CO(p))).join(", ")}. Podés cambiar códigos y unidades en Productos.</li>`)}
     if(res.saldos)li.push(`<li><b>Saldos</b> (hoja ${esc(res.saldos.hoja)}): ${nf0.format(Object.keys(res.saldos.m).length)} clientes (reemplaza la lista actual)</li>`);
     if(res.stock){const sm=stockMap(res.stock);const usados=[...new Set(Object.keys(sm.m).map(k=>k.split("|")[1]))].map(origNom);
-      li.push(`<li><b>Stock</b> (hoja ${esc(res.stock.hoja)}): ${nf0.format(res.stock.rows.length)} artículos de ${esc(usados.join(" y ")||"ningún depósito")}${sm.otros.length?` · no se usan las columnas de ${esc(sm.otros.join(", "))} (no es un depósito de Logística)`:""}</li>`);
-      if(S.ver&&S.ver<14)li.push(`<li style="color:var(--danger)"><b>Para guardar el stock hay que actualizar Code.gs a la versión 14.</b> El resto se importa igual.</li>`)}
+      li.push(`<li><b>Stock</b> (hoja ${esc(res.stock.hoja)}): ${nf0.format(res.stock.rows.length)} artículos de ${esc(usados.join(" y ")||"ningún depósito")}${sm.otros.length?` · no se usan las columnas de ${esc(sm.otros.join(", "))} (no es un depósito de Logística)`:""}</li>`);}
     out.innerHTML=`<div class="banner info"><ul style="margin:0;padding-left:18px">${li.join("")}</ul></div><button class="btn pri" id="impGo">Actualizar base</button> <button class="btn" id="impNo">Descartar</button>`;
   }catch(e){out.innerHTML=`<div class="banner warn">No pude leer el archivo: ${esc(e&&e.message||e)}</div>`}
 }
@@ -1670,7 +1658,7 @@ $("#impOut").addEventListener("click",async e=>{
     pasos.push(["Últimos precios",{parte:"precios",m,origen:p.ventas.hoja,filas:p.ventas.filas}]);
     pasos.push(["Actividad de compras",{parte:"actividad",m:p.ventas.act,desde:p.ventas.desde,hasta:p.ventas.hasta,origen:p.ventas.hoja}])}
   if(p.saldos)pasos.push(["Saldos",{parte:"saldos",m:p.saldos.m,origen:p.saldos.hoja}]);
-  if(p.stock&&!(S.ver&&S.ver<14))pasos.push(["Stock",{parte:"stock",m:stockMap(p.stock).m,origen:p.stock.hoja}]);
+  if(p.stock)pasos.push(["Stock",{parte:"stock",m:stockMap(p.stock).m,origen:p.stock.hoja}]);
   // v9: solo la última parte avisa a los demás que hay maestros nuevos (así los bajan una vez y completos).
   {const ult=pasos.map(p=>!p[1]._prod).lastIndexOf(true);pasos.forEach((p,i)=>{if(!p[1]._prod)p[1].fin=i===ult})}
   const t0=performance.now();S.busy=true;
@@ -2126,7 +2114,7 @@ function rutaModel(todos){
     const st=ids.map(id=>byId.get(id));const kg=st.reduce((a,s)=>a+s.kg,0);
     const real=R.real&&R.real[t.id]&&R.real[t.id].firma===firma(t,st)?R.real[t.id]:null;
     const h=horario(t.dep,st,tp);st.forEach((s,k)=>s.hh=h.paradas[k]);
-    return {t,st,kg,caj:st.reduce((a,s)=>a+s.caj,0),imp:st.reduce((a,s)=>a+s.imp,0),km:tourLen(t.dep,st),real,h}});
+    return {t,st,kg,caj:st.reduce((a,s)=>a+s.caj,0),imp:st.reduce((a,s)=>a+s.imp,0),km:tourLen(t.dep,st),min:tourMin(t.dep,st),calle:enMat(t.dep,st),real,h}});
   const asigned=new Set(trucks.flatMap(x=>x.st.map(s=>s.id)));const pend=cls.ok.filter(s=>!asigned.has(s.id));
   return {...cls,trucks,pend,total:stops.length};
 }
@@ -2176,7 +2164,11 @@ async function kmReales(tids){
   catch(e){toast(e.message);setSync(false,e.message)}
   S.busy=false;renderRuteo(true);
 }
-const kmTxt=tr=>tr.real?`${nf1.format(tr.real.km)} km por calles · ${durTxt(tr.real.min)} de manejo`:`~${nf0.format(tr.km)} km estimados`;
+/* Km del camión (16/12): con la matriz OSRM ya son por calle (antes decía "estimados" y empujaba a gastar cupo de Google).
+   "~ aprox." solo si falta la matriz para alguna parada (línea recta × factor). tr.real = recorrido trazado con Google. */
+const enMat=(dep,st)=>!!(S.mat&&S.mat.idx)&&[dep,...st].every(p=>S.mat.idx.has(pkc(p)));
+const kmTxt=tr=>tr.real?`${nf1.format(tr.real.km)} km por calles · ${durTxt(tr.real.min)} de manejo`
+  :tr.calle?`${nf0.format(tr.km)} km por calle · ${durTxt(Math.round(tr.min))} de manejo sin tránsito`:`~${nf0.format(tr.km)} km aprox. (línea recta)`;
 const horaParada=s=>s.hh?`Llega ~${min2hm(s.hh.lle)}${s.vent?` · recibe ${ventTxt(s.vent)}`:""}${s.hh.late>0?" · TARDE":""}`:"";
 // Importe del camión que ve el chofer: sin los pedidos "Sin precio" (20/11).
 const impVisible=tr=>tr.st.reduce((a,s)=>a+(s.o.sinPrecio?0:s.imp),0);
@@ -2209,7 +2201,7 @@ async function pdfCarga(trs,nombre){
   trs=trs.filter(tr=>tr.st.length);if(!trs.length){toast("No hay camiones con paradas");return}
   try{await loadPdfLibs()}catch(e){toast(e.message);return}
   // QR (17/11): cada camión lleva el QR de su link de reparto; si todavía no tiene link, se crea (el mismo de "📱 Link para el chofer").
-  const qrOk=typeof window.qrcode==="function"&&S.db&&!(S.ver&&S.ver<8);let sinLink=0;
+  const qrOk=typeof window.qrcode==="function"&&S.db;let sinLink=0;
   if(qrOk&&!S.lectura)for(const tr of trs){if(!repDe(tr.t.id)){toast(`Creando el link de ${tr.t.nombre}…`);if(!await guardarReparto(tr,false,true))sinLink++}}
   const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:"mm",format:"a4"});const W=doc.internal.pageSize.getWidth();
   const verde=[2,105,55],gris=[90,90,90];const fmt1=v=>nf1.format(v),fmt0=v=>nf0.format(v);
@@ -2328,13 +2320,13 @@ const saveCol=()=>lsSet("pa_rt_col",[...S.col]);
 function rutaResumen(m){
   let P=0,C=0,K=0,I=0,KM=0,MIN=0,est=false;
   const fila=(tr,i)=>{const col=PAL[i%PAL.length];const cap=tr.t.capKg||0,capT=capTol(tr.t);const st=tr.kg>capT?"dng":tr.kg>cap?"warn":"ok";const pct=cap?Math.round(tr.kg/cap*100):0;
-    const km=tr.real?tr.real.km:tr.km;if(tr.st.length){P+=tr.st.length;C+=tr.caj;K+=tr.kg;I+=tr.imp;KM+=km;if(tr.real)MIN+=tr.real.min;else est=true}
+    const km=tr.real?tr.real.km:tr.km,mn=tr.real?tr.real.min:tr.calle?Math.round(tr.min):0;if(tr.st.length){P+=tr.st.length;C+=tr.caj;K+=tr.kg;I+=tr.imp;KM+=km;MIN+=mn;if(!tr.real&&!tr.calle)est=true}
     return `<tr class="${tr.st.length?"":"vacio"}" data-goto="${esc(tr.t.id)}"><td><input type="checkbox" data-sale="${esc(tr.t.id)}" checked title="Sale hoy (destildá si el camión no está disponible)" aria-label="${esc(tr.t.nombre)} sale hoy"> <span class="rsw" style="background:${col};display:inline-block;vertical-align:-2px"></span> <b>${esc(tr.t.nombre)}</b><div class="note">${esc(tr.t.dep.nombre)}${tr.t.flete?" · flete":""}</div></td>
       <td class="n">${tr.st.length||"—"}</td><td class="n">${tr.st.length?nf1.format(tr.caj):"—"}</td>
       <td class="n"><span class="chip st ${st}">${nf0.format(tr.kg)} / ${nf0.format(cap)}</span><div class="note">${pct}%</div></td>
       <td class="n">${tr.st.length?moneyShort(tr.imp):"—"}</td>
-      <td class="n">${tr.st.length?(tr.real?`<b>${nf1.format(km)}</b><div class="note">por calles</div>`:`~${nf0.format(km)}<div class="note">estimado</div>`):"—"}</td>
-      <td class="n">${tr.real?durTxt(tr.real.min):"—"}</td>
+      <td class="n">${tr.st.length?(tr.real?`<b>${nf1.format(km)}</b><div class="note">Google</div>`:tr.calle?`${nf0.format(km)}<div class="note">por calle</div>`:`~${nf0.format(km)}<div class="note">aprox.</div>`):"—"}</td>
+      <td class="n">${tr.st.length&&mn?durTxt(mn):"—"}</td>
       <td class="n">${tr.st.length?`<span${tr.h.exceso>0?' style="color:var(--danger);font-weight:800"':""}>~${min2hm(tr.h.vuelta)}</span>${tr.h.vmax!=null?`<div class="note">límite ${min2hm(tr.h.vmax)}</div>`:""}${tr.h.nTarde?`<div class="note" style="color:var(--danger)">${tr.h.nTarde} tarde</div>`:""}`:"—"}</td>
       <td class="n">${(()=>{const a=repAvance(tr.t.id,tr.st);if(!a)return '<span class="note">sin link</span>';return `<b>${a.hechas}/${a.total}</b>${a.no?`<div class="note" style="color:var(--danger)">${a.no} sin entregar</div>`:""}${a.ult?`<div class="note">${hhmm(a.ult).slice(6)}</div>`:""}`})()}</td></tr>`};
   const fu=fueraDia();
@@ -2347,7 +2339,7 @@ function rutaResumen(m){
   return `<div class="panel"><div class="ph"><h2>Resumen de camiones</h2><span class="sp"></span>${pdfBtns}<button class="btn sm" id="rtColAll">${algunaAbierta?"Ocultar todas las paradas":"Ver todas las paradas"}</button></div>
     <div class="tblwrap"><table class="rsum"><thead><tr><th>Camión</th><th class="n">Clientes</th><th class="n">CAJ</th><th class="n">Kg / capacidad</th><th class="n">Importe</th><th class="n">Km</th><th class="n">Manejo</th><th class="n">Vuelve</th><th class="n" title="Entregas marcadas por el chofer desde su link">Chofer</th></tr></thead>
     <tbody>${filas}${sin}</tbody><tfoot><tr><td>Total en camiones</td><td class="n">${P}</td><td class="n">${nf1.format(C)}</td><td class="n">${nf0.format(K)} kg</td><td class="n">${moneyShort(I)}</td><td class="n">${est?"~":""}${nf0.format(KM)}</td><td class="n">${MIN&&!est?durTxt(MIN):MIN?"≥ "+durTxt(MIN):"—"}</td><td></td><td></td></tr></tfoot></table></div>
-    <div class="note" style="padding:8px 16px">Destildá el camión que no sale hoy (service u otro motivo): solo vale para esta fecha.${est&&P?` Los km con "~" son estimados en línea recta; tocá <b>Calcular km por calles</b> para compararlos con los reales.`:""}</div></div>`;
+    <div class="note" style="padding:8px 16px">Destildá el camión que no sale hoy (service u otro motivo): solo vale para esta fecha. Km y manejo son por calle y sin tránsito.${est&&P?` Los marcados "aprox." son en línea recta porque todavía no está la matriz de distancias de esas paradas (se pide sola; si no llega, tocá <b>Armar rutas sugeridas</b>).`:""}</div></div>`;
 }
 function renderRuteo(force){
   const el=$("#rtBody");if(!el||$("#v-ruteo").hidden)return;
@@ -2360,7 +2352,7 @@ function renderRuteo(force){
   const conTrucks=m.trucks.filter(x=>x.st.length);
   $("#rtHead").innerHTML=`<div class="rkpi"><span><b>${nf0.format(tot)}</b> kg en total</span><span><b>${m.ok.length}</b> para rutear</span><span><b>${conTrucks.length}</b> camiones en uso</span><span><b>${m.pend.length}</b> sin camión</span><span class="sp"></span>
     ${nc?`<button class="btn" data-addflete>Agregar flete</button><button class="btn pri" id="rtSug">Armar rutas sugeridas</button>`:`<span class="note">Cargá los camiones de cada depósito (abajo) para armar las rutas.</span>`}
-    ${conTrucks.length?`<button class="btn" id="rtReal"${con?"":" disabled"}>Calcular km por calles</button>`:""}</div>`;
+    ${conTrucks.length?`<button class="btn" id="rtReal"${con?"":" disabled"} title="Dibuja en el mapa el recorrido de cada camión según Google. Los km de las tarjetas ya son por calle: no hace falta para el armado.">Trazar recorridos en el mapa</button>`:""}</div>`;
   const h=[];const ci=capInfo(m);
   if(nc&&ci.faltan>0)h.push(`<div class="rbox dng"><div class="rbh"><b>Faltan ${nf0.format(ci.faltan)} kg de capacidad</b> · pedido para rutear ${nf0.format(ci.ped)} kg · capacidad con tolerancia ${nf0.format(ci.cap)} kg<span class="sp"></span><button class="btn sm pri" data-addflete>Agregar flete</button></div><div class="note" style="margin-top:4px;color:inherit">Opciones: agregar un flete solo para esta fecha, subir la tolerancia de algún camión o pasar pedidos a otro día.</div></div>`);
   else if(nc&&m.pend.length)h.push(`<div class="rbox warn"><div class="rbh"><b>${m.pend.length} cliente${m.pend.length>1?"s":""} sin camión</b> · ${nf0.format(ci.pendKg)} kg · la capacidad total alcanza: tocá Armar rutas sugeridas o usá la sugerencia de cada cliente</div></div>`);
@@ -2408,13 +2400,13 @@ function renderRuteo(force){
      <div class="note" style="margin:6px 0 8px">${tr.st.length} paradas · ${nf1.format(tr.caj)} CAJ · ${moneyShort(tr.imp)} · ${kmTxt(tr)}${tr.t.tol?` · tolerancia +${tr.t.tol}%`:""}${tr.st.length?` · sale ${min2hm(tpv.sal)}, vuelve ~<b${tr.h.exceso>0?' class="pasa"':""}>${min2hm(tr.h.vuelta)}</b>${tr.h.vmax!=null?` (límite ${min2hm(tr.h.vmax)})`:""}`:""}${tr.h.nTarde?` · <span class="pasa">${tr.h.nTarde} fuera de horario</span>`:""}</div>
      ${tr.st.length&&cerrada?"":tr.st.length?`<ol class="rstops">${tr.st.map((s,k)=>stopRow(s,k,col,tr.t.id)).join("")}</ol>
      ${repBox(tr)}
-     <div class="ract"><button class="btn sm pri" data-replink="${esc(tr.t.id)}" title="Link con la hoja de ruta para el celular del chofer">📱 Link para el chofer</button><button class="btn sm" data-opt="${esc(tr.t.id)}">Optimizar orden</button>${tr.real?"":`<button class="btn sm" data-real="${esc(tr.t.id)}"${con?"":" disabled"}>Km por calles</button>`}<button class="btn sm" data-pdf="${esc(tr.t.id)}">PDF de carga</button><button class="btn sm" data-hr="${esc(tr.t.id)}">Copiar hoja de ruta</button><button class="btn sm" data-hc="${esc(tr.t.id)}">Copiar hoja de carga</button></div>`:`<div class="note">Sin paradas asignadas.</div>`}</div></div>`}).join("");
+     <div class="ract"><button class="btn sm pri" data-replink="${esc(tr.t.id)}" title="Link con la hoja de ruta para el celular del chofer">📱 Link para el chofer</button><button class="btn sm" data-opt="${esc(tr.t.id)}">Optimizar orden</button><button class="btn sm" data-pdf="${esc(tr.t.id)}">PDF de carga</button><button class="btn sm" data-hr="${esc(tr.t.id)}">Copiar hoja de ruta</button><button class="btn sm" data-hc="${esc(tr.t.id)}">Copiar hoja de carga</button></div>`:`<div class="note">Sin paradas asignadas.</div>`}</div></div>`}).join("");
   const pend=m.pend.length?`<div class="panel rcard" data-tid="none"><div class="ph"><span class="rsw" style="background:#6b7280"></span><h2 style="margin:0">Sin camión</h2><span class="note">${m.pend.length} cliente${m.pend.length>1?"s":""}</span><span class="sp"></span><span class="chip">${nf0.format(m.pend.reduce((a,s)=>a+s.kg,0))} kg</span>${colBtn("none",m.pend.length)}</div>${S.col.has("none")?"":`<div class="pb"><ol class="rstops">${m.pend.map(s=>stopRow(s,null,"#6b7280",null)).join("")}</ol></div>`}</div>`:"";
   $("#rtCards").innerHTML=(resumen+cards+pend)||`<div class="panel"><div class="empty"><b>Sin pedidos para rutear</b>Los pedidos del ${esc(dLong(S.fecha))} aparecen acá.</div></div>`;
   const pc=S.pick&&(S.cliById.get(S.pick)||(rutaStops().find(s=>s.id===S.pick)||{}).c);
   $("#pickbar").innerHTML=S.pick?`<div class="pickbar">Hacé clic en el mapa donde está ${esc(pc?pc.nom:S.pick)}<span style="flex:1"></span><button class="btn sm" id="pickNo">Cancelar</button></div>`:"";
   document.body.classList.toggle("picking",!!S.pick);
-  $("#mapNote").innerHTML=`Cuadrados: depósitos · Círculos numerados: orden de entrega · Borde punteado: ubicación aproximada · Línea punteada: recta (estimado × ${nf1.format(S.log.factorKm||1.3)}) · Línea llena: recorrido por calles`;
+  $("#mapNote").innerHTML=`Cuadrados: depósitos · Círculos numerados: orden de entrega · Borde punteado: ubicación aproximada · Línea punteada: orden de visita (el trazo es recto, los km son por calle) · Línea llena: recorrido trazado con Google`;
   drawMap(m);renderLogCfg();repActualizar();
 }
 $("#v-ruteo").addEventListener("click",e=>{const t=e.target;
@@ -2480,8 +2472,7 @@ function repartoDatos(tr){
 }
 async function guardarReparto(tr,renovar,silencioso){
   if(!S.db){toast("Falta conectar la planilla");return null}
-  if(S.ver&&S.ver<8){toast("Para los links de reparto hay que actualizar Code.gs a la versión 8");return null}
-  tr=rutaModel(true).trucks.find(x=>x.t.id===tr.t.id)||tr;   // siempre todas las paradas del camión, aunque el Ruteo tenga una selección
+ tr=rutaModel(true).trucks.find(x=>x.t.id===tr.t.id)||tr;   // siempre todas las paradas del camión, aunque el Ruteo tenga una selección
   const {datos,hash}=repartoDatos(tr);
   try{const j=await call("guardarReparto",{fecha:S.fecha,camion:tr.t.id,nombre:tr.t.nombre,datos,hash,renovar:!!renovar});
     S.repartos=(S.repartos||[]).filter(r=>r.camion!==tr.t.id).concat([j.reparto]);if(!silencioso)renderRuteo(true);return j.reparto}
@@ -2489,7 +2480,7 @@ async function guardarReparto(tr,renovar,silencioso){
 }
 // Si cambian las paradas o los pedidos de un camión que ya tiene link, se vuelve a subir su hoja de ruta (de a uno, sin apuro).
 let repSubiendo=false;
-function repActualizar(){if(repSubiendo||!S.db||S.lectura||armando||(S.ver&&S.ver<8)||!(S.repartos||[]).length)return;
+function repActualizar(){if(repSubiendo||!S.db||S.lectura||armando||!(S.repartos||[]).length)return;
   const m=rutaModel(true);   // sin la selección del Ruteo: si no, la hoja del chofer perdía las paradas que no estaban seleccionadas
   const tr=m.trucks.find(x=>{const r=repDe(x.t.id);return r&&r.hash!==repartoDatos(x).hash});if(!tr)return;
   repSubiendo=true;setTimeout(async()=>{try{await guardarReparto(tr,false,true)}finally{repSubiendo=false}},2500)}
@@ -2621,17 +2612,19 @@ function showView(v){if(v!=="ubicaciones"){S.ubOnly=null;S.backToRuteo=false}S.v
 document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.v)));
 function renderBanners(){
   const b=[];
-  if(!S.db)b.push(`<div class="banner warn">Falta conectar la planilla: abrí tu <b>link personal</b> (te lo pasa el administrador) o tocá <b>Conexión</b> y pegá el link y la clave.</div>`);
+  if(!S.db)b.push(`<div class="banner warn">Sin conexión con la planilla: ingresá con tu usuario y contraseña.</div>`);
   else if(!S.uid&&S.admin)b.push(`<div class="banner warn">Poné tu nombre en <b>Conexión</b> para que quede registrado quién toma cada pedido.</div>`);
+  // Un solo aviso por puente viejo (antes había uno por función, de la v6 a la v14).
+  if(S.db&&S.ver&&S.ver<14)b.push(`<div class="banner warn">La planilla tiene una versión vieja del puente (Code.gs v${S.ver}). Algunas funciones no van a guardar: avisale al administrador.</div>`);
   if(S.db&&S.lectura)b.push(`<div class="banner">Usuario de <b>solo lectura</b>: podés ver pedidos, clientes, ruteo y consolidado, y descargar Excel y PDF, pero no guardar cambios.</div>`);
   $("#banners").innerHTML=b.join("");
   $("#yoTxt").textContent=S.uid?"· "+S.uid:"";
   $("#conInfo").textContent=S.db?"Conectada"+(S.uid?" · "+S.uid:"")+(S.admin?" · administrador":""):"Sin configurar";
-  // Con link personal el nombre lo define la planilla.
+  // Con usuario y contraseña el nombre lo define la planilla (solo con la clave de administrador se escribe en Conexión).
   const personal=!!S.db&&!S.admin&&!!S.uid;$("#cYo").disabled=personal;if(personal)$("#cYo").value=S.uid;
   // Conexión (link y clave) solo para administradores o desde "Acceso técnico". Los usuarios ven su nombre, Cambiar contraseña y Salir.
   const verCon=S.admin||S.tecnico;$("#con").hidden=!verCon;$("#openCon").hidden=!verCon;
-  $("#logout").hidden=!S.db;$("#mPass").hidden=!S.db||S.maestra||!(S.ver>=6);
+  $("#logout").hidden=!S.db;$("#mPass").hidden=!S.db||S.maestra;
 }
 function renderAll(){renderKpis();renderList();if(S.view==="consolidado")renderConsol();if(S.view==="stock")renderStock();if(S.view==="clientes")renderClientes();if(S.view==="ubicaciones")renderUb();if(S.view==="ruteo")renderRuteo();if(S.ed)updEdTotals();else renderEditor()}
 
@@ -2650,8 +2643,7 @@ $("#cSave").addEventListener("click",async()=>{
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){$("#cOut").textContent="El link tiene que empezar con https://script.google.com/ y terminar en /exec";return}
   const cambio=url!==Con.url;Object.assign(Con,{url,k,yo});$("#cOut").textContent="Probando…";
   try{const t0=performance.now();const j=await quienSoy();
-    if(!(j.version>=2)){$("#cOut").textContent="La planilla tiene el Code.gs viejo: pegá el nuevo y hacé una implementación nueva (ver LEEME).";return}
-    if(S.admin&&!yo){$("#cOut").textContent="Con la clave de administrador, poné tu nombre";return}
+   if(S.admin&&!yo){$("#cOut").textContent="Con la clave de administrador, poné tu nombre";return}
     lsSet("rt_con",Con);$("#cOut").textContent=`Conectada a "${j.hoja}" en ${((performance.now()-t0)/1000).toFixed(1)} s como ${S.uid}`;
     if(cambio){S.v={};try{localStorage.removeItem("pa_cache")}catch(e){}}
     S.db=true;renderBanners();$("#con").open=false;await sync();loadHist()}
