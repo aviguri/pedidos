@@ -295,6 +295,19 @@ body.mapfull{overflow:hidden}
 .rstops li.flash{background:var(--accent-soft)}
 .rn{width:22px;height:22px;border-radius:50%;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;margin-top:2px}
 .rsa{display:flex;gap:4px;align-items:center}.rsa select{width:auto;max-width:150px;padding:4px 6px;font-size:12px}
+/* Arrastre de paradas y menús del Ruteo (16/12) */
+.dh{display:flex;align-items:flex-start;gap:1px;cursor:grab;user-select:none}.dh:active{cursor:grabbing}
+.dh i{font-style:normal;color:var(--muted);font-size:14px;line-height:22px;margin-top:2px;opacity:.55}.dh:hover i{opacity:1;color:var(--fg)}
+.rstops li.dragging{opacity:.35}
+.rstops li.drop-antes{box-shadow:inset 0 3px 0 var(--verde)}.rstops li.drop-despues{box-shadow:inset 0 -3px 0 var(--verde)}
+.rcard.drop-fin{outline:3px dashed var(--verde);outline-offset:-3px}
+.mvb{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.mvb .rsw{width:11px;height:11px;border-radius:3px}
+.rpop{position:fixed;z-index:40;min-width:240px;max-width:340px;max-height:70vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px var(--shadow,rgba(0,0,0,.18));padding:5px}
+.rph{font-size:12px;color:var(--muted);padding:5px 8px 6px}
+.rpi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:7px 8px;font:inherit;font-size:13px;color:inherit;cursor:pointer}
+.rpi:hover:not(:disabled){background:var(--accent-soft)}.rpi:disabled{cursor:default;opacity:.6}.rpi.act{background:var(--surface-2)}
+.rpi .rpn{flex:1;min-width:0}.rpi .note{white-space:nowrap}
+body.ro .dh{cursor:default}body.ro .dh i,body.ro [data-mvopen]{display:none!important}
 .ract{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .ldep{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px}
 #rtCfgW summary::-webkit-details-marker{display:none}#rtCfgW>summary{list-style:none}
@@ -583,10 +596,14 @@ const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const fromIso=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
 const dShort=s=>{if(!s)return "";const d=fromIso(s);return pad(d.getDate())+"/"+pad(d.getMonth()+1)};
 const dLong=s=>fromIso(s).toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"short"});
+// Fecha de entrega por defecto: mañana, salvo que sea domingo (no hay reparto: 16/12, Gere) → lunes.
+function fechaDef(){const d=new Date();d.setDate(d.getDate()+1);if(d.getDay()===0)d.setDate(d.getDate()+1);return iso(d)}
+// Un día antes o después, salteando el domingo.
+function fechaPaso(f,dir){const d=fromIso(f);d.setDate(d.getDate()+dir);if(d.getDay()===0)d.setDate(d.getDate()+dir);return iso(d)}
 
 /* ---------- state ---------- */
 const S={
-  fecha:iso(new Date(Date.now()+864e5)),
+  fecha:fechaDef(),
   dia:{pedidos:{}}, productos:[], palletCajas:50,
   clientes:[], cliById:new Map(), precios:{}, saldos:{}, info:{}, maestroAct:{},
   db:null, uid:null, canWrite:true, online:false, v:{}, busy:false,
@@ -2345,7 +2362,8 @@ function renderRuteo(force){
   const el=$("#rtBody");if(!el||$("#v-ruteo").hidden)return;
   // Con la actualización automática no se pisa lo que se está escribiendo.
   if(!force&&el.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName))return;
-  if(!built){el.innerHTML=`<div id="rtHead"></div><div id="rtBoxes"></div><div class="rgrid"><div class="panel rmapw"><button type="button" class="btn sm mapfs" id="mapFs" title="Ver el mapa en pantalla completa (Esc para salir)">⛶ Pantalla completa</button><div id="pickbar"></div><div id="map"></div><div class="mapbar note" id="mapNote"></div></div><div class="rcards" id="rtCards"></div></div>`;built=true}
+  if(!force&&rtDrag)return;   // mientras se arrastra una parada no se redibuja (se perdería lo que se arrastra)
+  if(!built){el.innerHTML=`<div id="rtPop" class="rpop" hidden></div><div id="rtHead"></div><div id="rtBoxes"></div><div class="rgrid"><div class="panel rmapw"><button type="button" class="btn sm mapfs" id="mapFs" title="Ver el mapa en pantalla completa (Esc para salir)">⛶ Pantalla completa</button><div id="pickbar"></div><div id="map"></div><div class="mapbar note" id="mapNote"></div></div><div class="rcards" id="rtCards"></div></div>`;built=true}
   const m=rutaModel();const tot=[...m.ok,...m.interior,...m.sin].reduce((a,s)=>a+s.kg,0);
   $("#rtSel").innerHTML=S.rutaSel?`Ruteando <b>${m.total}</b> pedidos de una selección${S.rutaSelInfo?" ("+esc(S.rutaSelInfo)+")":""} · <button class="btn sm" id="rtAll">Usar todos los pedidos del día</button>`:`Ruteando <b>${m.total}</b> clientes con pedido para el ${esc(dLong(S.fecha))}`;
   const nc=camiones().length;const con=!!S.db;
@@ -2357,7 +2375,7 @@ function renderRuteo(force){
   if(nc&&ci.faltan>0)h.push(`<div class="rbox dng"><div class="rbh"><b>Faltan ${nf0.format(ci.faltan)} kg de capacidad</b> · pedido para rutear ${nf0.format(ci.ped)} kg · capacidad con tolerancia ${nf0.format(ci.cap)} kg<span class="sp"></span><button class="btn sm pri" data-addflete>Agregar flete</button></div><div class="note" style="margin-top:4px;color:inherit">Opciones: agregar un flete solo para esta fecha, subir la tolerancia de algún camión o pasar pedidos a otro día.</div></div>`);
   else if(nc&&m.pend.length)h.push(`<div class="rbox warn"><div class="rbh"><b>${m.pend.length} cliente${m.pend.length>1?"s":""} sin camión</b> · ${nf0.format(ci.pendKg)} kg · la capacidad total alcanza: tocá Armar rutas sugeridas o usá la sugerencia de cada cliente</div></div>`);
   const tardes=m.trucks.flatMap(tr=>tr.st.filter(s=>s.hh&&s.hh.late>0).map(s=>({s,tr})));
-  if(tardes.length)h.push(`<div class="rbox dng"><div class="rbh"><b>${tardes.length} cliente${tardes.length>1?"s":""} fuera de su ventana horaria</b> · ${tardes.map(x=>`${esc(x.s.c.nom)} (${esc(x.tr.t.nombre)}, llega ~${min2hm(x.s.hh.lle)}, recibe hasta ${min2hm(x.s.vent.b)})`).join(" · ")}</div><div class="note" style="margin-top:4px;color:inherit">Probá Armar rutas sugeridas, mover el cliente a otro camión o cambiar el orden con ↑↓.</div></div>`);
+  if(tardes.length)h.push(`<div class="rbox dng"><div class="rbh"><b>${tardes.length} cliente${tardes.length>1?"s":""} fuera de su ventana horaria</b> · ${tardes.map(x=>`${esc(x.s.c.nom)} (${esc(x.tr.t.nombre)}, llega ~${min2hm(x.s.hh.lle)}, recibe hasta ${min2hm(x.s.vent.b)})`).join(" · ")}</div><div class="note" style="margin-top:4px;color:inherit">Probá Armar rutas sugeridas, mover el cliente a otro camión o cambiar el orden arrastrándolo (⠿) o con ↑↓.</div></div>`);
   const pasados=m.trucks.filter(tr=>tr.st.length&&tr.h.exceso>0);
   if(pasados.length)h.push(`<div class="rbox dng"><div class="rbh"><b>${pasados.length} camión${pasados.length>1?"es vuelven":" vuelve"} después de su hora límite</b> · ${pasados.map(tr=>`${esc(tr.t.nombre)}: ~${min2hm(tr.h.vuelta)} (límite ${min2hm(tr.h.vmax)})`).join(" · ")}</div><div class="note" style="margin-top:4px;color:inherit">Probá Armar rutas sugeridas, pasar clientes a otro camión, agregar un flete o mover pedidos a otro día.</div></div>`);
   // Horarios: si la matriz de tiempos por calle no cubre las paradas, se pide una vez en segundo plano.
@@ -2371,7 +2389,8 @@ function renderRuteo(force){
   if(aprox.length)h.push(`<details class="rbox warn"><summary class="rbh"><b>${aprox.length} con ubicación aproximada o dirección cambiada</b> · se rutean, pero conviene ubicarlos<span class="sp"></span><button class="btn sm" data-geo="aprox">Ubicar con Google</button></summary>${aprox.map(s=>ubRow(s,s.g.cambio?" · dirección cambiada":" · solo ciudad")).join("")}</details>`);
   if(m.interior.length)h.push(`<details class="rbox"><summary><b>${m.interior.length} del interior / flete</b> · más de ${S.log.interiorKm||150} km del depósito más cercano · ${nf0.format(m.interior.reduce((a,s)=>a+s.kg,0))} kg</summary>${m.interior.map(s=>`<div class="rbr"><span>${esc(s.c.nom)} <span class="note">${esc(s.c.ciu||"")} · ${nf0.format(s.dist)} km · ${nf0.format(s.kg)} kg</span></span></div>`).join("")}</details>`);
   $("#rtBoxes").innerHTML=h.join("");
-  const opts=cur=>`<option value="none"${cur==="none"?" selected":""}>Sin camión</option>`+camiones().map(t=>`<option value="${esc(t.id)}"${cur===t.id?" selected":""}>${esc(t.nombre)} · ${esc(t.dep.nombre)}</option>`).join("");
+  // Botón "Mover" (16/12): abre un menú con el color de cada camión, igual que en el mapa (antes era un desplegable sin colores).
+  const mvBtn=(s,tid,col)=>`<button class="btn sm mvb" data-mvopen="${esc(s.id)}" title="Mover a otro camión"><span class="rsw" style="background:${col}"></span>Mover ▾</button>`;
   const calChip=s=>s.g.cal==="ciudad"?' <span class="chip st warn">aprox.</span>':s.g.cal==="manual"?` <span class="chip st ok">manual</span> <button class="btn sm" data-unman="${esc(s.id)}" title="Volver a la ubicación automática">Quitar</button>`:"";
   const sugHtml=s=>{const g=sugerencia(s,m);if(!g)return "";const cap=capTol(g.tr.t);
     return `<div class="sug">Sugerido: <b>${esc(g.tr.t.nombre)}</b> · +${nf0.format(g.c.min)} min · +${nf1.format(g.c.km)} km${g.c.pen?` · <span class="pasa">fuera de su zona</span>`:""} · queda en ${nf0.format(g.kg)} / ${nf0.format(g.tr.t.capKg||0)} kg${g.entra?"":` · <span class="pasa">se pasa ${nf0.format(g.kg-cap)} kg de la tolerancia</span>`} <button class="btn sm${g.entra?" pri":""}" data-sug="${esc(s.id)}" data-to="${esc(g.tr.t.id)}" data-pos="${g.c.pos}">Mover</button></div>`};
@@ -2384,8 +2403,8 @@ function renderRuteo(force){
     return p.length||chip?`<div class="note hora">${p.join(" · ")}${chip}</div>`:""};
   const mkAll=repMarcas();
   const marcaChip=s=>{const x=mkAll.get(s.id);if(!x)return "";return ` <span class="chip st ${x.e==="ok"?"ok":"dng"}" title="Marcado por el chofer">${x.e==="ok"?"✓ Entregado":"✗ No entregado"} ${hhmm(x.t).slice(6)}${x.nota?" · "+esc(x.nota):""}</span>`};
-  const stopRow=(s,k,col,tid)=>`<li data-id="${esc(s.id)}"${mkAll.get(s.id)?' class="hecha"':""}><span class="rn" style="background:${col}">${k==null?"·":k+1}</span><div class="rsi"><b data-focus="${esc(s.id)}">${esc(s.c.nom)}</b>${calChip(s)}${zonaChip(s,tid)}${marcaChip(s)}${horaHtml(s,k)}<div class="note">${esc([s.c.dir,s.c.ciu].filter(Boolean).join(", "))} · ${nf0.format(s.kg)} kg${k==null&&s.depNear?" · "+esc(s.depNear.nombre)+" a "+nf0.format(s.dist)+" km":""}</div>${s.o.obs?`<div class="obs">${esc(s.o.obs)}</div>`:""}${k==null?sugHtml(s):""}</div>
-    <div class="rsa">${tid?`<button class="btn sm" data-up="${esc(s.id)}" aria-label="Subir">↑</button><button class="btn sm" data-dn="${esc(s.id)}" aria-label="Bajar">↓</button>`:""}<button class="btn sm" data-pick="${esc(s.id)}" title="Corregir el punto haciendo clic en el mapa">📍</button><select class="inp" data-mv="${esc(s.id)}" aria-label="Mover a">${opts(tid||"none")}</select></div></li>`;
+  const stopRow=(s,k,col,tid)=>`<li data-id="${esc(s.id)}"${mkAll.get(s.id)?' class="hecha"':""}><span class="dh" draggable="true" data-drag="${esc(s.id)}" title="Arrastrá para cambiar el orden o pasarlo a otro camión"><i aria-hidden="true">⠿</i><span class="rn" style="background:${col}">${k==null?"·":k+1}</span></span><div class="rsi"><b data-focus="${esc(s.id)}">${esc(s.c.nom)}</b>${calChip(s)}${zonaChip(s,tid)}${marcaChip(s)}${horaHtml(s,k)}<div class="note">${esc([s.c.dir,s.c.ciu].filter(Boolean).join(", "))} · ${nf0.format(s.kg)} kg${k==null&&s.depNear?" · "+esc(s.depNear.nombre)+" a "+nf0.format(s.dist)+" km":""}</div>${s.o.obs?`<div class="obs">${esc(s.o.obs)}</div>`:""}${k==null?sugHtml(s):""}</div>
+    <div class="rsa">${tid?`<button class="btn sm" data-up="${esc(s.id)}" aria-label="Subir">↑</button><button class="btn sm" data-dn="${esc(s.id)}" aria-label="Bajar">↓</button>`:""}<button class="btn sm" data-pick="${esc(s.id)}" title="Corregir el punto haciendo clic en el mapa">📍</button>${mvBtn(s,tid,col)}</div></li>`;
   const colBtn=(id,n)=>n?`<button class="btn sm" data-col="${esc(id)}" aria-expanded="${!S.col.has(id)}">${S.col.has(id)?"Ver paradas":"Ocultar paradas"}</button>`:"";
   const resumen=camionesTodos().length?rutaResumen(m):"";
   // Recuadro del link del chofer (cuando se abre) y chip de avance en el encabezado de la tarjeta.
@@ -2400,7 +2419,7 @@ function renderRuteo(force){
      <div class="note" style="margin:6px 0 8px">${tr.st.length} paradas · ${nf1.format(tr.caj)} CAJ · ${moneyShort(tr.imp)} · ${kmTxt(tr)}${tr.t.tol?` · tolerancia +${tr.t.tol}%`:""}${tr.st.length?` · sale ${min2hm(tpv.sal)}, vuelve ~<b${tr.h.exceso>0?' class="pasa"':""}>${min2hm(tr.h.vuelta)}</b>${tr.h.vmax!=null?` (límite ${min2hm(tr.h.vmax)})`:""}`:""}${tr.h.nTarde?` · <span class="pasa">${tr.h.nTarde} fuera de horario</span>`:""}</div>
      ${tr.st.length&&cerrada?"":tr.st.length?`<ol class="rstops">${tr.st.map((s,k)=>stopRow(s,k,col,tr.t.id)).join("")}</ol>
      ${repBox(tr)}
-     <div class="ract"><button class="btn sm pri" data-replink="${esc(tr.t.id)}" title="Link con la hoja de ruta para el celular del chofer">📱 Link para el chofer</button><button class="btn sm" data-opt="${esc(tr.t.id)}">Optimizar orden</button><button class="btn sm" data-pdf="${esc(tr.t.id)}">PDF de carga</button><button class="btn sm" data-hr="${esc(tr.t.id)}">Copiar hoja de ruta</button><button class="btn sm" data-hc="${esc(tr.t.id)}">Copiar hoja de carga</button></div>`:`<div class="note">Sin paradas asignadas.</div>`}</div></div>`}).join("");
+     <div class="ract"><button class="btn sm pri" data-replink="${esc(tr.t.id)}" title="Link con la hoja de ruta para el celular del chofer">📱 Link para el chofer</button><button class="btn sm" data-opt="${esc(tr.t.id)}">Optimizar orden</button><button class="btn sm" data-pdf="${esc(tr.t.id)}">PDF de carga</button><button class="btn sm" data-mas="${esc(tr.t.id)}" title="Copiar hoja de ruta o de carga">Más ▾</button></div>`:`<div class="note">Sin paradas asignadas.</div>`}</div></div>`}).join("");
   const pend=m.pend.length?`<div class="panel rcard" data-tid="none"><div class="ph"><span class="rsw" style="background:#6b7280"></span><h2 style="margin:0">Sin camión</h2><span class="note">${m.pend.length} cliente${m.pend.length>1?"s":""}</span><span class="sp"></span><span class="chip">${nf0.format(m.pend.reduce((a,s)=>a+s.kg,0))} kg</span>${colBtn("none",m.pend.length)}</div>${S.col.has("none")?"":`<div class="pb"><ol class="rstops">${m.pend.map(s=>stopRow(s,null,"#6b7280",null)).join("")}</ol></div>`}</div>`:"";
   $("#rtCards").innerHTML=(resumen+cards+pend)||`<div class="panel"><div class="empty"><b>Sin pedidos para rutear</b>Los pedidos del ${esc(dLong(S.fecha))} aparecen acá.</div></div>`;
   const pc=S.pick&&(S.cliById.get(S.pick)||(rutaStops().find(s=>s.id===S.pick)||{}).c);
@@ -2409,7 +2428,56 @@ function renderRuteo(force){
   $("#mapNote").innerHTML=`Cuadrados: depósitos · Círculos numerados: orden de entrega · Borde punteado: ubicación aproximada · Línea punteada: orden de visita (el trazo es recto, los km son por calle) · Línea llena: recorrido trazado con Google`;
   drawMap(m);renderLogCfg();repActualizar();
 }
+/* ---------- menús del Ruteo, arrastre de paradas (16/12) ----------
+   rtPop: un solo menú flotante (Mover a… con el color de cada camión, y Más con las hojas para copiar).
+   Arrastre: se toma la parada por el número (⠿) y se suelta sobre otra parada (antes o después según la mitad) o sobre una tarjeta
+   (va al final). Sirve para ordenar dentro del camión y para pasarla a otro, incluido "Sin camión". */
+function rtPopAbrir(anchor,html){const p=$("#rtPop");if(!p)return;p.innerHTML=html;p.hidden=false;p.dataset.for=anchor.dataset.mvopen||anchor.dataset.mas||"";
+  const r=anchor.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
+  p.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+"px";p.style.top=(r.bottom+4+h>innerHeight-8&&r.top-h-4>8?r.top-h-4:r.bottom+4)+"px"}
+function rtPopCerrar(){const p=$("#rtPop");if(p&&!p.hidden){p.hidden=true;p.innerHTML=""}}
+function mvMenu(id){const m=rutaModel(true);const s=rutaStops(true).find(x=>x.id===id);if(!s)return "";
+  const cur=(m.trucks.find(tr=>tr.st.some(x=>x.id===id))||{t:{id:"none"}}).t.id;
+  const it=m.trucks.map((tr,i)=>{const yo=tr.t.id===cur,kg=tr.kg+(yo?0:s.kg),cap=tr.t.capKg||0,pasa=kg>capTol(tr.t);
+    return `<button class="rpi${yo?" act":""}" data-mvto="${esc(tr.t.id)}" data-mvid="${esc(id)}"${yo?" disabled":""}><span class="rsw" style="background:${PAL[i%PAL.length]}"></span><span class="rpn"><b>${esc(tr.t.nombre)}</b> <span class="note">${esc(tr.t.dep.nombre)} · ${tr.st.length} paradas</span></span><span class="note${pasa?" pasa":""}">${yo?"actual":`${nf0.format(kg)} / ${nf0.format(cap)} kg`}</span></button>`}).join("");
+  return `<div class="rph">Mover <b>${esc(s.c.nom)}</b> (${nf0.format(s.kg)} kg) a…</div>${it}<button class="rpi${cur==="none"?" act":""}" data-mvto="none" data-mvid="${esc(id)}"${cur==="none"?" disabled":""}><span class="rsw" style="background:#6b7280"></span><span class="rpn"><b>Sin camión</b></span><span></span></button>`}
+const masMenu=tid=>`<button class="rpi" data-hr="${esc(tid)}"><span class="rpn">Copiar hoja de ruta</span></button><button class="rpi" data-hc="${esc(tid)}"><span class="rpn">Copiar hoja de carga</span></button>`;
+document.addEventListener("click",e=>{const p=$("#rtPop");if(p&&!p.hidden&&!p.contains(e.target)&&!e.target.closest("[data-mvopen],[data-mas]"))rtPopCerrar()},true);
+addEventListener("scroll",e=>{const p=$("#rtPop");if(p&&!p.hidden&&!p.contains(e.target))rtPopCerrar()},true);
+addEventListener("resize",rtPopCerrar);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")rtPopCerrar()});
+// Suelta la parada id en el camión "to", antes o después de la parada ref (sin ref: al final). Trabaja sobre el orden completo
+// del camión (rutaModel(true)), así una selección del Ruteo no hace perder las paradas que no se ven.
+function soltarParada(id,to,ref,despues){if(ref===id)return;
+  if(to==="none"){moveStop(id,"none");return}
+  const tr=rutaModel(true).trucks.find(x=>x.t.id===to);if(!tr)return;
+  const arr=tr.st.map(s=>s.id).filter(x=>x!==id);let pos=ref?arr.indexOf(ref):-1;pos=pos<0?arr.length:pos+(despues?1:0);
+  const R=rutaCopy();for(const t in R.orden)R.orden[t]=R.orden[t].filter(x=>x!==id);
+  arr.splice(pos,0,id);R.orden[to]=arr;R.asig[id]=to;saveRuta(R)}
+let rtDrag=null;
+function dropMarcas(){document.querySelectorAll(".drop-antes,.drop-despues,.drop-fin").forEach(x=>x.classList.remove("drop-antes","drop-despues","drop-fin"))}
+function dropDonde(e){const card=e.target.closest&&e.target.closest(".rcard[data-tid]");if(!card)return null;
+  const li=e.target.closest(".rstops li[data-id]");if(li&&card.contains(li)){const r=li.getBoundingClientRect();return {card,li,to:card.dataset.tid,ref:li.dataset.id,despues:e.clientY>r.top+r.height/2}}
+  return {card,to:card.dataset.tid,ref:null}}
+{const v=$("#v-ruteo");
+  v.addEventListener("dragstart",e=>{const h=e.target.closest&&e.target.closest("[data-drag]");if(!h||S.lectura)return;const li=h.closest("li");const card=li.closest(".rcard");
+    rtDrag={id:h.dataset.drag,from:card?card.dataset.tid:"none"};rtPopCerrar();e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",rtDrag.id);
+    try{e.dataTransfer.setDragImage(li,16,16)}catch(_){}setTimeout(()=>li.classList.add("dragging"),0)});
+  v.addEventListener("dragover",e=>{if(!rtDrag)return;const d=dropDonde(e);
+    // Desplazamiento automático cerca de los bordes de la ventana, para llevar la parada lejos sin soltarla.
+    if(e.clientY<80)scrollBy(0,-Math.ceil((80-e.clientY)/4));else if(e.clientY>innerHeight-80)scrollBy(0,Math.ceil((e.clientY-innerHeight+80)/4));
+    if(!d)return;e.preventDefault();e.dataTransfer.dropEffect="move";dropMarcas();
+    if(d.li){if(d.ref!==rtDrag.id)d.li.classList.add(d.despues?"drop-despues":"drop-antes")}else d.card.classList.add("drop-fin")});
+  v.addEventListener("drop",e=>{if(!rtDrag)return;const d=dropDonde(e);if(!d)return;e.preventDefault();const g=rtDrag;rtDrag=null;dropMarcas();
+    if(d.to===g.from&&!d.ref){renderRuteo(true);return}   // soltada sobre su misma tarjeta, fuera de las paradas: no cambia nada
+    soltarParada(g.id,d.to,d.ref,d.despues);if(d.to!==g.from){const t=camById(d.to);toast(`${t?"Pasó a "+t.nombre:"Quedó sin camión"}`)}});
+  v.addEventListener("dragend",()=>{const era=rtDrag;rtDrag=null;dropMarcas();document.querySelectorAll(".rstops li.dragging").forEach(x=>x.classList.remove("dragging"));if(era)renderRuteo(true)});
+}
 $("#v-ruteo").addEventListener("click",e=>{const t=e.target;
+  const mo=t.closest("[data-mvopen]");if(mo){const p=$("#rtPop");if(p&&!p.hidden&&p.dataset.for===mo.dataset.mvopen){rtPopCerrar();return}rtPopAbrir(mo,mvMenu(mo.dataset.mvopen));return}
+  const ma=t.closest("[data-mas]");if(ma){const p=$("#rtPop");if(p&&!p.hidden&&p.dataset.for===ma.dataset.mas){rtPopCerrar();return}rtPopAbrir(ma,masMenu(ma.dataset.mas));return}
+  const mt=t.closest("[data-mvto]");if(mt){rtPopCerrar();const to=mt.dataset.mvto;moveStop(mt.dataset.mvid,to);const tk=camById(to);toast(tk?"Pasó a "+tk.nombre:"Quedó sin camión");return}
+  if(t.closest("#rtPop [data-hr],#rtPop [data-hc]"))setTimeout(rtPopCerrar,0);
   if(t.id==="rtSug"){sugerirRutas();return}
   if(t.closest("#mapFs")){mapaCompleto();return}
   if(t.closest("[data-sale]"))return;   // el tilde de "sale hoy" se maneja en change
@@ -2491,7 +2559,6 @@ function repAvance(tid,st){const mk=repMarcas();const r=repDe(tid);if(!r)return 
 function setSale(tid,on){const R=rutaCopy();const f=new Set(R.fuera||[]);if(on)f.delete(tid);else{f.add(tid);for(const k in R.asig)if(R.asig[k]===tid)R.asig[k]="none";delete R.orden[tid];delete R.real[tid]}
   R.fuera=[...f];saveRuta(R);const t=camionesTodos().find(x=>x.id===tid);toast(on?`${t?t.nombre:"El camión"} vuelve a salir. Tocá Armar rutas sugeridas.`:`${t?t.nombre:"El camión"} no sale hoy. Tocá Armar rutas sugeridas para repartir sus paradas.`)}
 $("#v-ruteo").addEventListener("change",e=>{const sl=e.target.closest("[data-sale]");if(sl){setSale(sl.dataset.sale,sl.checked);return}
-  const s=e.target.closest("[data-mv]");if(s){s.blur();moveStop(s.dataset.mv,s.value);return}
   const f=e.target.closest("[data-fl]");if(f){f.blur();editFlete(f.dataset.fl,f.dataset.campo,f.value)}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.pick){S.pick=null;renderRuteo(true)}else if(e.key==="Escape"&&document.body.classList.contains("mapfull"))mapaCompleto(false)});
 // Mapa en pantalla completa: el panel del mapa pasa a ocupar toda la ventana (también en el celular).
@@ -2629,8 +2696,12 @@ function renderBanners(){
 function renderAll(){renderKpis();renderList();if(S.view==="consolidado")renderConsol();if(S.view==="stock")renderStock();if(S.view==="clientes")renderClientes();if(S.view==="ubicaciones")renderUb();if(S.view==="ruteo")renderRuteo();if(S.ed)updEdTotals();else renderEditor()}
 
 $("#dDate").addEventListener("change",e=>{if(e.target.value)setFecha(e.target.value)});
-$("#dPrev").addEventListener("click",()=>{const d=fromIso(S.fecha);d.setDate(d.getDate()-1);setFecha(iso(d))});
-$("#dNext").addEventListener("click",()=>{const d=fromIso(S.fecha);d.setDate(d.getDate()+1);setFecha(iso(d))});
+$("#dPrev").addEventListener("click",()=>setFecha(fechaPaso(S.fecha,-1)));
+$("#dNext").addEventListener("click",()=>setFecha(fechaPaso(S.fecha,1)));
+// Si la app queda abierta de un día para el otro y seguía en la fecha por defecto, pasa sola a la nueva (no con un pedido abierto).
+let fechaDefUlt=fechaDef();
+function fechaAlDia(){const nd=fechaDef();if(nd===fechaDefUlt||S.ed)return;const era=fechaDefUlt;fechaDefUlt=nd;if(S.fecha===era){setFecha(nd);toast("Cambió el día: ahora ves los pedidos del "+dLong(nd))}}
+setInterval(fechaAlDia,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)fechaAlDia()});
 
 /* ---------- boot ---------- */
 $("#dDate").value=S.fecha;$("#dLabel").textContent=dLong(S.fecha);
