@@ -1335,7 +1335,8 @@ $("#xlsxBtn").addEventListener("click",async()=>{
 /* ---------- stock (02/12, ingresos del sistema 22/12) ----------
    Por depósito y producto: stock del sistema (hoja STOCK de PEDIDOS BD) + ingreso (hoja INGRESO_STOCK: remitos a cada depósito) −
    pedidos del día que salen de ese depósito (origenDe: elegido, camión del ruteo o reglas) = disponible.
-   Ingreso: se toma la última fecha con remitos hasta la fecha de entrega. Si el stock ya tiene un ingreso de esa fecha o posterior para
+   Ingreso: solo los remitos con la fecha de entrega; si todavía no están, la columna queda vacía y el último ingreso va como dato en la
+   tarjeta (con aviso si algo de ese ingreso no figura aún en el stock). Si el stock ya tiene un ingreso de esa fecha o posterior para
    ese artículo (F_U_ING ≥ fecha del remito), la mercadería ya está adentro del stock: se muestra pero no se suma.
    Lo cargado a mano (hoja Ingresos, por fecha de entrega) reemplaza al del sistema en ese producto y depósito (si ya está en el stock, se
    suma solo la diferencia). Puede ser 0 o negativo: traspasos entre depósitos que no están declarados (v17).
@@ -1353,9 +1354,12 @@ function stockModelo(){
     const c=celda(fila(p?p.id:"art:"+art,p,v[2]||"ID "+art,v[3]),d);c.st=(c.st||0)+(+v[0]||0);if((v[1]||"")>c.f)c.f=v[1];if((v[1]||"")>stFecha)stFecha=v[1]}
   // Ingresos del sistema: claves "fecha|depósito|artículo".
   const L=Object.keys(sis).map(k=>{const [f,d,...a]=k.split("|");return {f,d,art:a.join("|"),v:sis[k]}});
-  const fechas=[...new Set(L.map(x=>x.f))].sort(),ingFecha=fechas.filter(f=>f<=S.fecha).pop()||"";
+  const fechas=[...new Set(L.map(x=>x.f))].sort(),ingFecha=fechas.includes(S.fecha)?S.fecha:"",antFecha=fechas.filter(f=>f<S.fecha).pop()||"",ultFecha=ingFecha||antFecha;
   // Último ingreso registrado en el stock por depósito, entre los artículos que llegan por remito: vale para los que no figuran en STOCK (stock 0).
   const ultDep={};for(const x of L){const f=(st[x.art+"|"+x.d]||[])[1]||"";if(f>(ultDep[x.d]||""))ultDep[x.d]=f}
+  // Ingreso anterior a la fecha de entrega: no se suma; se informa y se avisa lo que el stock todavía no registró.
+  const ant={};for(const x of L){if(x.f!==antFecha)continue;const p=porArt.get(x.art),s=st[x.art+"|"+x.d],a=ant[x.d]||(ant[x.d]={caj:0,falta:[]}),q=+x.v[0]||0;
+    a.caj+=cajasEq(p,q);if(!(x.f<=((s&&s[1])||ultDep[x.d]||"")))a.falta.push((p?CO(p):x.v[1]||"ID "+x.art)+" "+nf1.format(q))}
   for(const x of L){if(x.f!==ingFecha)continue;const p=porArt.get(x.art);const c=celda(fila(p?p.id:"art:"+x.art,p,x.v[1]||"ID "+x.art,"" ),x.d);
     c.sis+=+x.v[0]||0;c.comp=[c.comp,x.v[2]].filter(Boolean).join(", ");c.enStock=x.f<=(c.f||ultDep[x.d]||"")}
   for(const k in ing){const i=k.indexOf("|"),p=prodById(k.slice(i+1));if(p)celda(fila(p.id,p),k.slice(0,i)).man=+ing[k].cant||0}
@@ -1363,8 +1367,8 @@ function stockModelo(){
   const all=[...rows.values()];for(const r of all)for(const d in r.dep){const c=r.dep[d];c.ing=(c.man==null?c.sis:c.man)-(c.enStock?c.sis:0);c.disp=(c.st||0)+c.ing-c.ped}
   const fuera=G.filter(g=>!deps.some(d=>d.id===g.id));   // COTO y Sin definir: no se descuentan de ningún depósito
   // Stock viejo: hubo ingresos entre el último movimiento del stock y el ingreso que se está sumando.
-  const viejo=!!(stFecha&&ingFecha&&fechas.some(f=>f>stFecha&&f<ingFecha));
-  return {deps,stFecha,ingFecha,viejo,cat:all.filter(r=>r.p).sort((a,b)=>(a.p.orden||0)-(b.p.orden||0)||a.nombre.localeCompare(b.nombre)),otros:all.filter(r=>!r.p).sort((a,b)=>a.nombre.localeCompare(b.nombre)),fuera}}
+  const viejo=!!(stFecha&&ultFecha&&fechas.some(f=>f>stFecha&&f<ultFecha));
+  return {deps,stFecha,ingFecha,antFecha,ultFecha,ant,viejo,cat:all.filter(r=>r.p).sort((a,b)=>(a.p.orden||0)-(b.p.orden||0)||a.nombre.localeCompare(b.nombre)),otros:all.filter(r=>!r.p).sort((a,b)=>a.nombre.localeCompare(b.nombre)),fuera}}
 function renderStock(){
   if(!$("#stTbl"))return;if($("#stTbl").contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;   // no pisar lo que se está escribiendo
   const M=stockModelo();const sel=M.deps.some(d=>d.id===STF.dep)?STF.dep:"";
@@ -1377,13 +1381,15 @@ function renderStock(){
   const act=S.stockAct?new Date(S.stockAct).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   const tops=[];
   if(!act)tops.push(`<div class="banner info">Todavía no se subió el stock: subí PEDIDOS BD (con las hojas STOCK e INGRESO_STOCK) en la pestaña Datos.</div>`);
-  else if(M.viejo)tops.push(`<div class="banner warn"><b>El stock parece desactualizado:</b> su último movimiento es del ${esc(dShort(M.stFecha))} y ya hay ingresos del ${esc(dShort(M.ingFecha))}. Actualizá la hoja STOCK en el Excel y volvé a subir PEDIDOS BD.</div>`);
-  // El pedido del día siguiente aparece en el sistema a eso de las 17: hasta entonces se ve el último que haya.
-  if(act&&M.ingFecha<S.fecha)tops.push(`<div class="banner info" id="stSinPedido"><b>Todavía no está el pedido de mercadería con fecha ${esc(dShort(S.fecha))}</b>${S.fecha>=iso(new Date())?" (suele aparecer a eso de las 17 h)":""}. ${M.ingFecha?`El ingreso que ves es el del ${esc(dShort(M.ingFecha))}.`:"No hay ingresos del sistema para mostrar."}${S.fecha>=iso(new Date())?" Cuando esté, actualizá el Excel y volvé a subir PEDIDOS BD.":""}</div>`);
+  else if(M.viejo)tops.push(`<div class="banner warn"><b>El stock parece desactualizado:</b> su último movimiento es del ${esc(dShort(M.stFecha))} y ya hay ingresos del ${esc(dShort(M.ultFecha))}. Actualizá la hoja STOCK en el Excel y volvé a subir PEDIDOS BD.</div>`);
+  const faltan=M.viejo?[]:ds.filter(d=>M.ant[d.id]&&M.ant[d.id].falta.length);
+  if(act&&faltan.length)tops.push(`<div class="banner warn" id="stFaltaReg"><b>Del ingreso del ${esc(dShort(M.antFecha))} todavía no figura en el stock:</b> ${faltan.map(d=>`${esc(d.nombre)}: ${esc(M.ant[d.id].falta.join(", "))}`).join(" · ")}. No está sumado: cuando el depósito lo registre, actualizá el Excel y volvé a subir PEDIDOS BD.</div>`);
+  // El pedido del día siguiente aparece en el sistema a eso de las 17: hasta entonces la columna Ingreso queda vacía.
+  if(act&&!M.ingFecha)tops.push(`<div class="banner info" id="stSinPedido"><b>Todavía no está el pedido de mercadería con fecha ${esc(dShort(S.fecha))}</b>${S.fecha>=iso(new Date())?" (suele aparecer a eso de las 17 h)":""}. Por eso la columna Ingreso está vacía.${S.fecha>=iso(new Date())?" Cuando esté, actualizá el Excel y volvé a subir PEDIDOS BD.":""}</div>`);
   tops.push(`<div class="stcards">${ds.map(d=>{const t=tot[d.id];return `<div class="stcard${t.falta?" falta":""}"><div class="sth"><b>${esc(d.nombre)}</b>${t.falta?`<span class="chip dng">${t.falta} en falta</span>`:`<span class="chip ok">Sin faltantes</span>`}</div>
     <div class="stbig">${n1(t.disp)} <small>CAJ disponibles</small></div>
     <div class="steq"><span><i>Stock</i>${n1(t.st)}</span><em>+</em><span><i>Ingreso</i>${n1(t.ing)}</span><em>−</em><span><i>Pedidos</i>${n1(t.ped)}</span></div>
-    <div class="note">${t.sis?`Remitos del ${esc(dShort(M.ingFecha))}: <b>${n1(t.sis)} CAJ</b>${t.ya>0?(t.ya>=t.sis-1e-9?" · ya están en el stock":` · ${n1(t.ya)} ya están en el stock`):""}`:M.ingFecha?`Sin remitos del ${esc(dShort(M.ingFecha))}`:"Sin ingresos del sistema cargados"}</div></div>`}).join("")}</div>`);
+    <div class="note">${t.sis?`Remitos del ${esc(dShort(M.ingFecha))}: <b>${n1(t.sis)} CAJ</b>${t.ya>0?(t.ya>=t.sis-1e-9?" · ya están en el stock":` · ${n1(t.ya)} ya están en el stock`):""}`:`Sin remitos del ${esc(dShort(S.fecha))}`}${M.ant[d.id]?`<br>Último ingreso: ${esc(dShort(M.antFecha))}, ${n1(M.ant[d.id].caj)} CAJ${M.viejo?"":M.ant[d.id].falta.length?", falta registrar una parte":", ya en el stock"}`:""}</div></div>`}).join("")}</div>`);
   tops.push(`<div class="note">Entrega del <b>${esc(dLong(S.fecha))}</b>${act?` · datos subidos el ${esc(act)}`:""}${M.fuera.length?` · No se descuentan de ningún depósito: ${M.fuera.map(g=>`<b>${esc(g.nom)}</b> ${g.os.length} pedido${g.os.length===1?"":"s"} (${n1(g.caj)} CAJ)`).join(" · ")}.`:""}</div>`);
   $("#stTop").innerHTML=tops.join("");
   // Tabla, agrupada por tipo de producto.
