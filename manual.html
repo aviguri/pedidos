@@ -40,7 +40,7 @@ th{font-weight:800}
 </style>
 </head>
 <body>
-<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 16/12/2026</p></div></header>
+<header><div class="in"><h1>Manual de uso · Pedidos AVIGURI</h1><p>Toma de pedidos y ruteo de entregas · Grupo CTS · Última actualización: 22/12/2026</p></div></header>
 <div class="wrap">
 <nav>
   <b>Contenido</b>
@@ -170,12 +170,18 @@ th{font-weight:800}
 <h2>5b. Stock</h2>
 <p>Cuánta mercadería queda disponible en cada depósito para la fecha de entrega elegida.</p>
 <ul>
-  <li>Por producto y depósito (Escobar y Hurlingham): <b>Stock</b> del sistema <b>+ Ingreso de madrugada − Pedidos</b> del día que salen de ese depósito <b>= Disponible</b>. El disponible negativo se marca en rojo: falta mercadería.</li>
-  <li><b>Stock:</b> sale de la hoja <b>STOCK</b> de PEDIDOS BD (una columna CNT_ por depósito). Se actualiza al subir PEDIDOS BD en Datos, como el resto; arriba dice cuándo se subió. Pasando el mouse se ve la fecha del último ingreso de cada artículo. Arrecifes, por ahora, no se usa.</li>
-  <li><b>Ingreso de madrugada:</b> casilla para cargar a mano la mercadería que se espera en el pedido de la madrugada, por producto y depósito, en la unidad del producto (cajas o kg). Se guarda al salir de la casilla o con Enter, vale para la fecha de entrega elegida y lo ven todos. Dejarla vacía o en 0 lo borra.</li>
+  <li>Por producto y depósito (Escobar y Hurlingham): <b>Stock</b> del sistema <b>+ Ingreso − Pedidos</b> del día que salen de ese depósito <b>= Disponible</b>. Verde: hay mercadería. Rojo: falta. Arriba, una tarjeta por depósito con los totales en CAJ y cuántos productos están en falta.</li>
+  <li><b>Stock:</b> sale de la hoja <b>STOCK</b> de PEDIDOS BD (una columna CNT_ por depósito). Se actualiza al subir PEDIDOS BD en Datos, como el resto. Pasando el mouse se ve la fecha del último ingreso de cada artículo. Arrecifes, por ahora, no se usa.</li>
+  <li><b>Ingreso:</b> sale de la hoja <b>INGRESO_STOCK</b> de PEDIDOS BD (los remitos a cada depósito). El pedido con fecha del día siguiente suele aparecer a eso de las 17 h. Si todavía no está, una leyenda lo aclara y se muestra el del último día con remitos. Pasando el mouse se ven los números de comprobante.
+    <ul>
+      <li><b>Verde:</b> todavía no está en el stock del sistema, así que se suma.</li>
+      <li><b>Gris, "ya en stock":</b> el sistema ya registró un ingreso de ese día para el producto. Se muestra, pero no se suma, para no contarlo dos veces.</li>
+      <li><b>Amarillo, "a mano":</b> cantidad cargada por ustedes. Reemplaza a la del sistema para ese producto, depósito y fecha de entrega, y la ven todos. Sirve para corregir lo estimado, cargar lo que no viene en la hoja (trozado, elaborados) y registrar traspasos entre depósitos que no están declarados: en el que recibe, el total que ingresó; en el que entrega, lo que le quedó, o un número negativo si no tenía ingreso (ej. -20). Un 0 significa que no llegó nada. Si el producto está "ya en stock", se suma o resta solo la diferencia. Se escribe en la casilla y se guarda al salir o con Enter; si se borra, vuelve la del sistema.</li>
+    </ul></li>
+  <li><b>Aviso "El stock parece desactualizado":</b> aparece si hay ingresos posteriores al último movimiento de la hoja STOCK. Hay que actualizar esa hoja en el Excel (Datos › Actualizar todo), guardar y volver a subir PEDIDOS BD.</li>
   <li><b>Pedidos:</b> se descuentan del depósito del que sale cada pedido, igual que en el Consolidado: lo elegido en <b>Sale de</b>, el camión del ruteo o las reglas por grupo y responsable. Por eso, con el ruteo armado, refleja lo que realmente carga cada depósito. Lo que sale por COTO o está sin definir se avisa arriba y no se descuenta de ningún depósito.</li>
   <li>Se actualiza sola a medida que se cargan o editan pedidos (cada 15 segundos).</li>
-  <li>Por defecto se ven los productos con stock, ingreso o pedidos; <b>Ver todos los productos</b> muestra el catálogo completo (por ejemplo, para cargar un ingreso de algo que hoy no tiene stock). Se puede ver un solo depósito y <b>Copiar tabla</b> para Excel. Abajo, los artículos con stock que no están en el catálogo de la app.</li>
+  <li>Por defecto se ven los productos con stock, ingreso o pedidos; <b>Ver todos los productos</b> muestra el catálogo completo (por ejemplo, para cargar a mano un ingreso de algo que hoy no tiene stock). Se puede ver un solo depósito y <b>Copiar tabla</b> para Excel. Abajo, los artículos con stock que no están en el catálogo de la app.</li>
 </ul>
 </section>
 
@@ -319,6 +325,7 @@ th{font-weight:800}
   <tr><td>VENTAS</td><td>Últimos precios por cliente y producto, y actividad de compras (por ID_ART)</td></tr>
   <tr><td>SALDOS ACTUALES</td><td>Saldo, crédito, última compra y último pago</td></tr>
   <tr><td>STOCK</td><td>Stock por artículo (ID_ART) y depósito: columnas CNT_ESCOBAR, CNT_HURLINGHAM y la fecha del último ingreso (F_U_ING_…). Para la pestaña Stock.</td></tr>
+  <tr><td>INGRESO_STOCK</td><td>Remitos a cada depósito: FECHA, CLIENTE (DEPOSITO ESCOBAR, DEPOSITO HURLINGHAM), ID ART., CANTIDAD y COMPROBANTE. Es la columna Ingreso de la pestaña Stock. Se guardan los últimos 15 días.</td></tr>
 </table>
 <p>Los artículos nuevos se dan de alta solos con un código editable. Se excluyen los ajustes (DIFERENCIA, BONIFICACION, DECOMISO, NO REGISTRADO).</p>
 <h3>Ventanas horarias a corregir</h3>
@@ -374,6 +381,7 @@ th{font-weight:800}
 <section id="cambios">
 <h2>12. Historial de cambios</h2>
 <ul class="cambios">
+  <li><span class="fecha">22/12/2026</span> · Pestaña <b>Stock</b> renovada: el ingreso de cada depósito se completa solo desde la hoja <b>INGRESO_STOCK</b> de PEDIDOS BD, sin sumar dos veces lo que ya está en el stock, y se puede corregir a mano (también 0 o negativo, para traspasos). Una leyenda avisa si todavía no está el pedido del día siguiente. Tarjetas por depósito, productos agrupados, colores y aviso si el stock está desactualizado. Requiere Code.gs versión 16; para guardar 0 o negativos, la 17.</li>
   <li><span class="fecha">16/12/2026</span> · Revisión general. <b>Ruteo:</b> los km de tarjetas y resumen dicen "por calle" (ya lo eran; antes decían "estimados") y el resumen muestra los minutos de manejo; "Km por calles" pasó a <b>Trazar recorridos en el mapa</b>, un solo botón arriba. <b>Productos:</b> los cambios sin guardar del catálogo ya no se pierden si otra persona guarda algo, con aviso y botón Descartar. <b>Planilla:</b> Code.gs versión 15 lee rutas, links del chofer e ingresos solo de la fecha pedida (antes leía todo el historial en cada actualización). Se sacó código de versiones viejas (avisos por versión, link personal, prototipo de Ruteo).</li>
   <li><span class="fecha">10/12/2026</span> · Lista del día más compacta: estado, botón copiar (ícono) y quién tomó o modificó el pedido van en una sola columna, así ya no aparece la barra horizontal. En pantallas de menos de 1280 px de ancho la lista va debajo del editor.</li>
   <li><span class="fecha">02/12/2026</span> · Pestaña <b>Stock</b>: stock de cada depósito (hoja STOCK de PEDIDOS BD) + ingreso de madrugada cargado a mano − pedidos del día = disponible, en vivo. Requiere Code.gs versión 14.</li>
